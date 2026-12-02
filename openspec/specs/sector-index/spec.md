@@ -2,22 +2,30 @@
 
 ## Purpose
 
-Turns daily revenue rows into sector indexes: each sector's share of total Solana protocol revenue, the measured fact that perpetual markets settle funding and liquidations on.
+Turns daily revenue rows into sector indexes: each sector's share of the revenue of all registered protocols, the measured fact that perpetual markets settle funding and liquidations on.
 
 ## Requirements
 
 ### Requirement: Sector index formula
-The index of a sector for data day D SHALL be the sector's revenue summed over the 14 days ending on D, divided by the revenue of all registered protocols summed over the same 14 days. The index is expressed in percentage points, where 100 is all revenue.
+The window revenue of a protocol for data day D SHALL be the sum of its rows over the 14 days ending on D, or zero if that sum is negative. The index of a sector for data day D SHALL be the window revenue of its protocols divided by the window revenue of all registered protocols. The index is expressed in percentage points, where 100 is all revenue.
 
 #### Scenario: Sector earns a third of revenue
 - **WHEN** over the 14 days ending on D a sector earns $10M and all protocols earn $30M
 - **THEN** the sector index for D is 33.33
 
+#### Scenario: Protocol with one negative day
+- **WHEN** a protocol's rows in the window sum to $1,841,000 and one of them is -$31,943
+- **THEN** its window revenue is $1,841,000, with the negative day included in the sum
+
+#### Scenario: Protocol negative over the window
+- **WHEN** a protocol's rows in the window sum to -$40,000
+- **THEN** its window revenue is zero, in its sector and in the total
+
 ### Requirement: Published precision
-A sector index SHALL be published as a whole number of millionths of total revenue, so that one unit is 0.0001 percentage points. The published values of all sectors, including `OTHER`, for the same data day SHALL sum to exactly 1,000,000. Rounding SHALL use the largest-remainder method, with ties broken in the fixed order of the sector set.
+A sector index SHALL be published as a whole number of millionths of total revenue, so that one unit is 0.0001 percentage points. The published values of all sectors for the same data day SHALL sum to exactly 1,000,000. Rounding SHALL use the largest-remainder method, with ties broken in the fixed order of the sector set.
 
 #### Scenario: Full sector set
-- **WHEN** the indexes of all nine sectors are computed for data day D
+- **WHEN** the indexes of all eleven sectors are computed for data day D
 - **THEN** their published values sum to exactly 1,000,000
 
 #### Scenario: Three equal sectors
@@ -30,13 +38,6 @@ The index computed on calendar day T SHALL use data day D = T - 2.
 #### Scenario: Print on December 3
 - **WHEN** the index is computed on December 3
 - **THEN** its window is the 14 days ending on December 1
-
-### Requirement: Composite index
-A composite index over a list of sectors SHALL be the sum of the published indexes of those sectors for the same data day.
-
-#### Scenario: Staking plus lending
-- **WHEN** `STAKING` is 1.84 and `LENDING` is 1.36
-- **THEN** the composite index over `STAKING` and `LENDING` is 3.20
 
 ### Requirement: Missing rows within tolerance
 When the window for data day D holds missing rows, the system SHALL measure the share of revenue that the protocols with missing rows earned in the window of the previous print. If that share is below 1%, the system SHALL compute the indexes with each missing row counted as zero revenue and flagged. For the first print the share SHALL be measured in the current window.
@@ -52,9 +53,31 @@ If the protocols with missing rows earned 1% or more of the revenue in the windo
 - **WHEN** a protocol that earned 5% of the revenue in the previous print's window has a missing row inside the window for D
 - **THEN** no sector index is computed for D
 
-### Requirement: Coverage by source tier
-For each data day the system SHALL compute, overall and per sector, the fraction of window revenue that comes from rows of each source tier.
+### Requirement: Composite sector index
+A composite index over a list of sectors SHALL be the sum of the published indexes of those sectors for the same data day.
 
-#### Scenario: Mostly query-backed sector
-- **WHEN** 93% of a sector's window revenue comes from `dune` rows and 7% from `defillama` rows
-- **THEN** the sector's coverage is 93% `dune` and 7% `defillama`
+#### Scenario: Yield plus MEV
+- **WHEN** `YIELD` is 2.02 and `MEV` is 0.52
+- **THEN** the composite index over `YIELD` and `MEV` is 2.54
+
+### Requirement: Weekly move statistic
+For each data day and each sector the system SHALL compute the largest absolute relative change of the sector index between any two data days that are 7 days apart within the 365 data days ending on that day. A sector whose index was zero on any day of that period, or that has fewer than 365 data days of history, SHALL have no statistic. The statistic SHALL be published with the rows of the print.
+
+#### Scenario: Sector with a calm year
+- **WHEN** over the last 365 data days the largest 7-day rise of a sector index is 15% and the largest 7-day fall is 12%
+- **THEN** the weekly move statistic of that sector is 15%
+
+#### Scenario: Sector that started from zero
+- **WHEN** a sector index was zero for part of the last 365 data days
+- **THEN** the sector has no weekly move statistic
+
+### Requirement: Provisional history
+For the weekly move statistic, data days for which the system has no rows of its own SHALL be taken from an external daily revenue series for the same registered protocols. A statistic that uses any such day SHALL be marked provisional. The external series SHALL NOT be used for any index value in a print.
+
+#### Scenario: History before the first own row
+- **WHEN** the system has rows of its own for 30 data days and the other 335 days come from an external series
+- **THEN** the statistic is computed over all 365 days and is marked provisional
+
+#### Scenario: A year of own rows exists
+- **WHEN** the system has rows of its own for all 365 data days
+- **THEN** the statistic uses no external series and is not marked provisional
