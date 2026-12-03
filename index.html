@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sector revenue perps on Solana</title>
+<meta name="description" content="Go long or short a Solana sector's share of protocol revenue. Every index traces down to transactions.">
+<link rel="icon" href="data:,">
+<style>
+/* Colour states where a number comes from: cobalt = computed from own rows, orange = provisional. */
+:root {
+  --ground: #f1f3f9; --surface: #fff; --ink: #141a3c; --muted: #565e7d; --rule: #d3d9e8;
+  --own: #2340d9; --prov: #ad4e08; --other: #a9b2cb;
+  --sans: "Avenir Next", "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 1.0625rem/1.55 var(--sans); font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+section { padding: 80px 0; scroll-margin-top: 0; }
+section.surface { background: var(--surface); }
+h1, h2, h3 { line-height: 1.1; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2.5rem, 7vw, 5rem); font-weight: 700; letter-spacing: -.03em; }
+h2 { font-size: clamp(1.75rem, 3.6vw, 2.5rem); font-weight: 700; letter-spacing: -.02em; margin-bottom: 16px; }
+h3 { font-size: 1.125rem; font-weight: 700; margin-bottom: 8px; }
+p { margin: 0 0 16px; max-width: 68ch; }
+a { color: var(--own); text-underline-offset: .18em; }
+:focus-visible { outline: 3px solid var(--own); outline-offset: 2px; }
+.muted { color: var(--muted); }
+.small { font-size: .9375rem; }
+.hash { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .875em; overflow-wrap: anywhere; }
+.prov { color: var(--prov); font-size: .8125rem; font-weight: 600; border-bottom: 2px dashed var(--prov); white-space: nowrap; }
+.fail { color: #9c1c1c; font-weight: 600; overflow-wrap: anywhere; }
+.num { text-align: right; }
+
+header { display: flex; justify-content: space-between; gap: 24px; padding: 24px 0; }
+header strong { font-weight: 700; }
+#hero { padding: 0 0 72px; }
+#hero h1 { margin: 40px 0 24px; }
+#hero h1 span { display: block; }
+.lead { font-size: 1.25rem; margin-bottom: 40px; }
+.value { font-size: clamp(2rem, 6vw, 3.5rem); font-weight: 700; line-height: 1.1; letter-spacing: -.02em; color: var(--own); white-space: nowrap; margin-bottom: 8px; }
+.strip { display: grid; height: 72px; }  /* grid tracks stay proportional; flex with padding would not */
+.strip > span { background: #c9d0e3; border-right: 1px solid var(--ground); overflow: hidden; padding: 8px; font-size: .8125rem; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.strip > span.narrow { padding: 0; font-size: 0; }
+.strip > span.on { background: var(--own); color: #fff; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 24px; margin: 20px 0 32px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; min-width: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.actions a { padding: 12px 20px; border: 2px solid var(--ink); color: var(--ink); text-decoration: none; font-weight: 600; border-radius: 4px; }
+.actions a:first-child { background: var(--ink); color: #fff; }
+.actions a:hover { background: var(--own); border-color: var(--own); color: #fff; }
+
+table { border-collapse: collapse; width: 100%; }
+th { text-align: left; font-weight: 600; font-size: .875rem; color: var(--muted); padding: 8px 16px 8px 0; vertical-align: bottom; }
+td { padding: 10px 16px 10px 0; border-top: 1px solid var(--rule); vertical-align: baseline; }
+th.num, td.num { text-align: right; padding-right: 32px; }
+.board b { margin-right: 8px; }
+.board .idx { color: var(--own); font-weight: 700; font-size: 1.1875rem; }
+.total { font-size: 1.25rem; font-weight: 600; margin: 24px 0 56px; }
+
+label { display: grid; gap: 4px; font-size: .875rem; font-weight: 600; color: var(--muted); }
+select { font: 600 1rem var(--sans); color: var(--ink); background: var(--surface); border: 2px solid var(--rule); border-radius: 4px; padding: 10px 12px; width: 100%; min-width: 0; }
+select:hover { border-color: var(--own); }
+.charthead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; }
+.charthead h3 { margin: 0 0 4px; }
+.charthead p { margin: 0; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 24px; list-style: none; margin: 16px 0 0; padding: 0; font-size: .9375rem; }
+.key svg { vertical-align: -1px; margin-right: 8px; }
+#plot svg { display: block; width: 100%; touch-action: pan-y; }
+#plot text { font: 500 13px var(--sans); fill: var(--muted); }
+#plot text.strong { fill: var(--ink); font-weight: 700; }
+.readout { min-height: 1.6em; margin: 12px 0 0; font-weight: 600; }
+
+.cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; margin: 32px 0 0; padding: 0; }
+ol.cols { list-style-position: inside; }
+ol.cols li::marker { font-weight: 700; }
+ol.cols h3 { display: inline; }
+ol.cols p, .cols p { margin: 8px 0 0; }
+.example { border-left: 4px solid var(--ink); padding-left: 24px; margin: 48px 0 32px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+.fact { font-size: 1.375rem; font-weight: 600; line-height: 1.35; }
+summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.cols ul { margin: 8px 0 0; padding-left: 1.1em; }
+.cols li { margin-bottom: 8px; }
+
+.picks { display: grid; grid-template-columns: 1fr 1.6fr 1fr; gap: 16px; margin: 32px 0; }
+.row dl { display: grid; grid-template-columns: 14rem 1fr; margin: 0 0 32px; }
+.row dt, .row dd { margin: 0; padding: 10px 0; border-top: 1px solid var(--rule); min-width: 0; }
+.row dt { color: var(--muted); }
+.row .big { font-size: 1.75rem; font-weight: 700; line-height: 1.2; color: var(--own); }
+.list { max-height: 460px; overflow-y: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; }
+.list table { table-layout: fixed; }
+.list th { position: sticky; top: 0; background: var(--surface); }
+.list th, .list td { padding: 8px 16px; }
+.list td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list th:first-child { width: 46%; }
+
+footer { padding: 40px 0 64px; display: flex; flex-wrap: wrap; gap: 8px 32px; }
+
+@media (max-width: 720px) {
+  section { padding: 56px 0; }
+  .wrap { padding: 0 16px; }
+  .cols, .pair, .picks { grid-template-columns: 1fr; gap: 24px; }
+  .picks { gap: 16px; }
+  .facts { grid-template-columns: 1fr; gap: 0; }
+  .facts dd { margin-bottom: 8px; }
+  .row dl { grid-template-columns: 1fr; }
+  .row dd { border-top: 0; padding-top: 0; }
+  .row dt { padding-bottom: 0; }
+  .board thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .board tr { display: grid; grid-template-columns: 1fr auto; gap: 0 16px; padding: 12px 0; border-top: 1px solid var(--rule); }
+  .board td { border: 0; padding: 2px 0; }
+  .board td.num { padding-right: 0; text-align: left; }
+  .board td.idx { text-align: right; }
+  .board td:nth-child(n+3) { grid-column: 1 / -1; }
+  .board td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
+  .list th, .list td { padding: 8px; font-size: .875rem; }
+  .list th:first-child { width: 40%; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><strong data-name></strong><a href="One-Pager.md">One-pager</a></header>
+</div>
+
+<main>
+<section id="hero">
+  <div class="wrap">
+    <h1><span>Trade the narrative.</span><span>Settle on revenue.</span></h1>
+    <p class="lead">Attention markets trade what people watch. <span data-name></span> trades what they pay for: go long or short a Solana sector's share of protocol revenue.</p>
+    <div id="print" aria-live="polite"><p class="muted">Loading the print.</p></div>
+    <div class="actions">
+      <a href="#board">See the index</a>
+      <a href="#recompute">Recompute a row</a>
+      <a href="https://github.com/avelex/revenue-markets">GitHub</a>
+    </div>
+  </div>
+</section>
+
+<section id="board" class="surface">
+  <div class="wrap">
+    <h2>Sector board</h2>
+    <p>Each index is the sector's share of the revenue of tracked sectors, in percentage points, over a 14-day window.</p>
+    <p class="small"><span class="prov">prov.</span> marks a provisional value: it rests on an external series (DefiLlama) until a year of own rows exists.</p>
+    <div id="boardbody"><p class="muted">Loading the print.</p></div>
+  </div>
+</section>
+
+<section id="perp">
+  <div class="wrap">
+    <h2>How the perp works</h2>
+    <p class="fact">The index is the measured fact. The perp price is the expectation.</p>
+    <p class="muted">This is the design of the market. The devnet program is not deployed yet.</p>
+    <ol class="cols">
+      <li><h3>Trade</h3><p>You trade against a virtual pool. Orders fill instantly, without external LPs, and traders set the pool price.</p></li>
+      <li><h3>Funding</h3><p>Once per print, funding pulls the pool price toward the index. One side pays the other.</p></li>
+      <li><h3>Liquidation</h3><p>Liquidations run on the index, not on the pool price.</p></li>
+    </ol>
+
+    <div class="example">
+      <h3>Example: a long on <code>APPS</code></h3>
+      <p class="muted small">A worked example, not a live quote. Entry at the print of 2026-11-30; the exit price is an assumption.</p>
+      <div class="pair">
+        <div>
+          <p>You expect a rotation into apps and buy 1 contract at 31.35: $31,350 notional, $15,675 margin at 2x <span class="prov">prov.</span> The index moves to 34.00, other traders bid the pool price up with it, and you close at 34.00.</p>
+          <p><b>1 × $1,000 × (34.00 − 31.35) = $2,650</b> before fees and funding.</p>
+        </div>
+        <div>
+          <p>The loss case: <code>APPS</code> fell from 40.43 on 2026-09-21 to 27.12 on 2026-11-02 <span class="prov">external series, provisional</span></p>
+          <p>That is −33%. It costs a 2x long <b>about two thirds of its margin</b>.</p>
+        </div>
+      </div>
+    </div>
+
+    <details>
+      <summary>Details: contract parameters</summary>
+      <table>
+        <tbody>
+          <tr><td>Contract</td><td>$1,000 per 1 pp of index; minimum lot 0.01</td></tr>
+          <tr><td>Leverage</td><td>Up to 2x <span class="prov">prov.</span>: 50% initial margin, 5% maintenance</td></tr>
+          <tr><td>Trade price</td><td>Virtual pool: trades fill instantly, no external LPs needed. An order cannot push the price more than 10% away from the index</td></tr>
+          <tr><td>Funding</td><td>Once per print, average pool price − index, capped at ±2% of notional. One side pays the other</td></tr>
+          <tr><td>Liquidations</td><td>On the index, not on the pool price</td></tr>
+          <tr><td>Print</td><td>Daily, on data with a 2-day lag</td></tr>
+          <tr><td>Margin</td><td>USDC</td></tr>
+        </tbody>
+      </table>
+    </details>
+  </div>
+</section>
+
+<section id="recompute" class="surface">
+  <div class="wrap">
+    <h2>Recompute a row</h2>
+    <p>Choose a sector, a protocol and a day of the window. The row links to the public query that produced it and lists the transactions behind it.</p>
+    <div class="picks">
+      <label>Sector <select id="s-sector" disabled></select></label>
+      <label>Protocol <select id="s-protocol" disabled></select></label>
+      <label>Day (UTC) <select id="s-day" disabled></select></label>
+    </div>
+    <div id="row" class="row" aria-live="polite"><p class="muted">Loading the rows.</p></div>
+    <div id="txs"></div>
+  </div>
+</section>
+
+<section id="landscape">
+  <div class="wrap">
+    <h2>Landscape</h2>
+    <div class="cols">
+      <div><h3>Attention markets</h3><p><a href="https://monad.xyz/blog/perpetual-attention-markets">Trendle</a> and <a href="https://colosseum.com/projects/explore/motion-markets">Motion Markets</a> settle on an index built from posts, views and searches. That index has no external fact behind it. This one is computed from payments.</p></div>
+      <div><h3>Revenue credit</h3><p><a href="https://colosseum.com/projects/explore/attn.markets">attn.markets</a>, a Cypherpunk 2025 winner, advances cash against a single app's revenue. <span data-name></span> lets anyone go long or short a whole sector.</p></div>
+      <div><h3>Colosseum search</h3><p>A similarity search across 11,259 <a href="https://colosseum.com/projects/explore">Colosseum hackathon submissions</a> on 2026-12-01 found no market on sector revenue. That is "not found", not proof that nobody tried.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="status" class="surface">
+  <div class="wrap">
+    <h2>Status</h2>
+    <div class="cols">
+      <div><h3>Runs today</h3><ul>
+        <li>A public Dune query for every registered protocol</li>
+        <li>Daily revenue rows with transaction lists</li>
+        <li>Sector indexes with a Merkle root over the rows</li>
+        <li>One year of history, <span class="prov">provisional</span></li>
+      </ul></div>
+      <div><h3>Hackathon week</h3><ul>
+        <li>The perp and print program on devnet, with <code>APPS</code> as the demo market</li>
+        <li>A second market, <code>LAUNCH</code>, switched on by a config line</li>
+      </ul></div>
+      <div><h3>Next</h3><ul><li>Prediction markets on the same print</li></ul></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<div class="wrap">
+  <footer>
+    <a href="One-Pager.md">One-pager, with the full list of limitations</a>
+    <a href="https://github.com/avelex/revenue-markets">Repository</a>
+  </footer>
+</div>
+
+<script type="module">
+const DAY = "2026-11-30";            // data day of the print this page shows
+const NAME = "[NAME]";               // project name
+const FIRST_OWN_DAY = "2026-11-30";  // first print from own rows; never changes. History before it is the external series.
+// ponytail: assumes every data day since then has own rows; index.json does not say which history days are own
+const WINDOW = 14;
+const HERO = "APPS";
+
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+};
+const svg = (tag, attrs = {}, ...kids) => {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  e.append(...kids);
+  return e;
+};
+const text = async path => {
+  const r = await fetch(path);
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+  return r.text();
+};
+const json = async path => JSON.parse(await text(path));
+const jsonl = async path => (await text(path)).split("\n").filter(Boolean).map(l => JSON.parse(l));
+const pp = v => (v / 1e4).toFixed(2);
+const int = n => n.toLocaleString("en-US");
+const usd = v => Number(v).toLocaleString("en-US", { style: "currency", currency: "USD" });
+const prov = (label = "prov.") => el("span", { className: "prov", title: "Provisional: rests on the external series" }, label);
+const fail = message => el("p", { className: "fail" }, message);
+const sum = list => list.reduce((a, b) => a + b, 0);
+const addDays = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
+
+document.title = `${NAME}: sector revenue perps on Solana`;
+document.querySelectorAll("[data-name]").forEach(e => { e.textContent = NAME; });
+
+// Hero
+
+function hero(print) {
+  const sectors = Object.entries(print.index).sort((a, b) => b[1] - a[1]);
+  const before = sum(sectors.slice(0, sectors.findIndex(([s]) => s === HERO)).map(([, v]) => v)) / 1e4;
+  const value = el("div", { className: "value" }, `${HERO} ${pp(print.index[HERO])}`);
+  value.style.marginLeft = `min(${before}%, calc(100% - 6em))`;
+  const strip = el("div", { className: "strip", role: "img" }, ...sectors.map(([s, v]) =>
+    el("span", { className: s === HERO ? "on" : v < 70000 ? "narrow" : "", title: `${s} ${pp(v)}` }, v < 70000 ? "" : s)));
+  strip.style.gridTemplateColumns = sectors.map(([, v]) => `minmax(0, ${v}fr)`).join(" ");
+  strip.ariaLabel = "Revenue of tracked sectors by share: " + sectors.map(([s, v]) => `${s} ${pp(v)}`).join(", ");
+  $("print").replaceChildren(value, strip, el("dl", { className: "facts" },
+    el("dt", {}, "Data day"), el("dd", {}, print.data_day),
+    el("dt", {}, "Merkle root"), el("dd", {}, el("a", { className: "hash", href: "#recompute" }, print.root))));
+}
+
+// Sector board
+
+function board(print, registry) {
+  const inSector = s => registry.filter(p => p.sector === s && p.id in print.window_revenue)
+    .map(p => ({ name: p.name, revenue: Number(print.window_revenue[p.id]) }));
+  const rows = Object.entries(print.index).map(([s, v]) => {
+    const list = inSector(s), total = sum(list.map(p => p.revenue)), stat = print.statistic[s];
+    const top = list.reduce((a, b) => (b.revenue > a.revenue ? b : a), { name: "none", revenue: 0 });
+    const mark = () => stat?.provisional ? [" ", prov()] : [];
+    const tier = !stat?.max_leverage ? "prediction markets only" : stat.max_leverage > 1 ? `up to ${stat.max_leverage}x` : "1x";
+    const cells = [
+      el("td", {}, el("b", {}, s)),
+      el("td", { className: "num idx" }, pp(v)),
+      el("td", {}, total ? `${top.name}, ${(100 * top.revenue / total).toFixed(0)}%` : "no revenue"),
+      el("td", { className: "num" }, ...(stat ? [`${(100 * stat.weekly_move).toFixed(0)}%`, ...mark()] : ["no full year"])),
+      el("td", {}, tier, ...mark()),
+    ];
+    ["", "", "Largest", "Largest 7-day move", "Leverage"].forEach((l, i) => { if (l) cells[i].dataset.label = l; });
+    return el("tr", {}, ...cells);
+  });
+  const heads = ["Sector", "Index, pp", "Largest protocol, share of sector", "Largest 7-day move", "Leverage"];
+  const registered = registry.filter(p => p.id in print.window_revenue);
+  const total = sum(registered.map(p => Number(print.window_revenue[p.id])));
+  const n = Object.keys(print.index).length;
+  const pick = el("select", { id: "s-chart" }, ...Object.keys(print.index).map(s => el("option", { selected: s === HERO }, s)));
+  const plot = el("div", { id: "plot" }), range = el("p", { className: "small muted" });
+  const readout = el("p", { className: "readout" });
+  $("boardbody").replaceChildren(
+    el("table", { className: "board" },
+      el("thead", {}, el("tr", {}, ...heads.map((t, i) => el("th", { scope: "col", className: i === 1 || i === 3 ? "num" : "" }, t)))),
+      el("tbody", {}, ...rows)),
+    el("p", { className: "total" },
+      `$${(total / 1e6).toFixed(1)}M over ${WINDOW} days for ${registered.length} protocols in ${n === 11 ? "eleven" : n} sectors`),
+    el("div", { className: "charthead" },
+      el("div", {}, el("h3", {}, `Index over ${Object.keys(print.history).length} data days`), range),
+      el("label", {}, "Sector", pick)),
+    el("ul", { className: "key" },
+      el("li", {}, svg("svg", { width: 28, height: 12 }, svg("path", { d: "M0 6H28", stroke: "var(--prov)", "stroke-width": 2, "stroke-dasharray": "5 4" })), "External series, provisional"),
+      el("li", {}, svg("svg", { width: 14, height: 12 }, svg("circle", { cx: 6, cy: 6, r: 5, fill: "var(--own)" })), "Own rows"),
+      el("li", {}, svg("svg", { width: 14, height: 12 }, svg("circle", { cx: 6, cy: 6, r: 4, fill: "var(--surface)", stroke: "var(--prov)", "stroke-width": 2 })), "External value for the print day, provisional"),
+      el("li", {}, svg("svg", { width: 28, height: 12 }, svg("path", { d: "M0 6H28", stroke: "var(--other)", "stroke-width": 1, "stroke-dasharray": "5 4" })), "Other sectors")),
+    readout, plot);
+  const draw = () => chart(print, pick.value, plot, range, readout);
+  pick.onchange = draw;
+  let width = 0;
+  new ResizeObserver(() => { if (plot.clientWidth !== width) { width = plot.clientWidth; draw(); } }).observe(plot);
+}
+
+function chart(print, sector, plot, range, readout) {
+  const days = Object.keys(print.history).sort(), last = print.data_day;
+  const series = s => days.map(d => print.history[d]?.[s] ?? null);   // a day without an index is a gap
+  const own = d => d >= FIRST_OWN_DAY;
+  const values = series(sector), real = values.filter(v => v !== null);
+  const external = print.external_index?.[sector];
+  const lo = Math.min(...real), hi = Math.max(...real), dayOf = v => days[values.indexOf(v)];
+  range.replaceChildren(`${sector}: low ${pp(lo)} on ${dayOf(lo)}, high ${pp(hi)} on ${dayOf(hi)} `, ...(days.some(d => !own(d)) ? [prov("provisional")] : []));
+
+  const W = plot.clientWidth, H = W < 600 ? 300 : 400, L = 40, R = 116, T = 16, B = 32;
+  const peak = Math.max(hi, external ?? 0) / 1e4 * 1.08 || 1;
+  const step = [.1, .2, .5, 1, 2, 5, 10, 20].find(s => peak / s <= 6) ?? 25, top = Math.ceil(peak / step) * step;
+  const x = i => L + i * (W - L - R) / (days.length - 1), y = v => T + (H - T - B) * (1 - v / 1e4 / top);
+  // own days and external days are separate paths, so a solid own line appears once there are two own prints
+  const path = (vals, want) => {
+    let d = "", pen = false;
+    vals.forEach((v, i) => {
+      const ok = v !== null && own(days[i]) === want;
+      if (ok) d += `${pen ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`;
+      pen = ok;
+    });
+    return d;
+  };
+  const line = (vals, want, color, w) => svg("path", { d: path(vals, want), fill: "none", stroke: color, "stroke-width": w, ...(want ? {} : { "stroke-dasharray": "5 4" }) });
+  const end = days.indexOf(last);
+  const dot = (v, isOwn, color, r) => v == null ? "" : svg("circle", { cx: x(end), cy: y(v), r, fill: isOwn ? color : "var(--surface)", stroke: isOwn ? "var(--surface)" : color, "stroke-width": isOwn ? 1 : 2 });
+
+  const ys = [];
+  for (let v = 0; v <= top + 1e-9; v += step) ys.push(v);
+  const grid = ys.map(v => svg("g", {},
+    svg("line", { x1: L, x2: W - R, y1: y(v * 1e4), y2: y(v * 1e4), stroke: "var(--rule)" }),
+    svg("text", { x: L - 8, y: y(v * 1e4) + 4, "text-anchor": "end" }, v.toFixed(step < 1 ? 1 : 0))));
+  const every = W < 600 ? 3 : 2;
+  const months = days.flatMap((d, i) => d.endsWith("-01") && (Number(d.slice(5, 7)) % every === 0) && i < days.length - 10
+    ? [svg("text", { x: x(i), y: H - 8, "text-anchor": "middle" }, new Date(d).toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" }))] : []);
+
+  // the two values of the print day, pushed apart when they are closer than a line of text
+  const labels = [[values[end], "var(--own)", "own"], ...(external == null ? [] : [[external, "var(--prov)", "external"]])].sort((a, b) => b[0] - a[0]);
+  const ly = labels.map(([v]) => y(v));
+  if (ly.length > 1 && ly[1] - ly[0] < 18) { const mid = (ly[0] + ly[1]) / 2; ly[0] = mid - 9; ly[1] = mid + 9; }
+
+  const others = Object.keys(print.index).filter(s => s !== sector);
+  const cross = svg("line", { y1: T, y2: H - B, stroke: "var(--ink)", "stroke-width": 1, visibility: "hidden" });
+  const spot = svg("circle", { r: 4, fill: "var(--ink)", visibility: "hidden" });
+  const root = svg("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0,
+      "aria-label": `${sector} index, ${days[0]} to ${last}. Low ${pp(lo)}, high ${pp(hi)}. Print day: own ${pp(values[end])}${external == null ? "" : `, external ${pp(external)}`}. Use the arrow keys to read days.` },
+    svg("clipPath", { id: "clip" }, svg("rect", { x: 0, y: T - 8, width: W, height: H - B - T + 14 })),
+    ...grid, ...months,
+    svg("g", { "clip-path": "url(#clip)" },
+      ...others.flatMap(s => [line(series(s), false, "var(--other)", 1), line(series(s), true, "var(--other)", 1),
+        dot(print.external_index?.[s], false, "var(--other)", 2.5), dot(print.history[last]?.[s], true, "var(--other)", 3)]),
+      line(values, false, "var(--prov)", 2), line(values, true, "var(--own)", 2)),
+    cross, spot, dot(external, false, "var(--prov)", 5), dot(values[end], true, "var(--own)", 6),
+    ...labels.map(([v, , word], i) => svg("text", { x: x(end) + 12, y: ly[i] + 4, class: "strong" }, `${pp(v)} ${word}`)));
+
+  let at = end;
+  const show = i => {
+    at = Math.max(0, Math.min(days.length - 1, i));
+    const v = values[at], d = days[at];
+    const ext = d === last && external != null ? [`; external ${pp(external)} `, prov("provisional")] : [];
+    readout.replaceChildren(`${d}: ${sector} ${v === null ? "no index" : pp(v)} `, ...(own(d) ? ["from own rows", ...ext] : [prov("external series, provisional")]));
+    for (const e of [cross, spot]) e.setAttribute("visibility", v === null ? "hidden" : "visible");
+    cross.setAttribute("x1", x(at)); cross.setAttribute("x2", x(at));
+    if (v !== null) { spot.setAttribute("cx", x(at)); spot.setAttribute("cy", y(v)); }
+  };
+  const rest = () => { show(end); for (const e of [cross, spot]) e.setAttribute("visibility", "hidden"); };
+  root.onpointermove = root.onpointerdown = e => show(Math.round((e.clientX - root.getBoundingClientRect().left - L) / (W - L - R) * (days.length - 1)));
+  root.onpointerleave = root.onblur = rest;
+  root.onkeydown = e => {
+    const move = { ArrowLeft: -1, ArrowRight: 1, PageUp: -30, PageDown: 30 }[e.key];
+    if (move) { e.preventDefault(); show(at + move); }
+  };
+  plot.replaceChildren(root);
+  rest();
+}
+
+// Recompute drill-down
+
+const cache = new Map();
+function rowsOf(day) {
+  if (!cache.has(day)) {
+    const p = jsonl(`data/${day}/rows.jsonl`);
+    p.catch(() => cache.delete(day));      // a failed day can be tried again
+    cache.set(day, p);
+  }
+  return cache.get(day);
+}
+
+async function drilldown(print, registry) {
+  const [sSector, sProtocol, sDay] = ["s-sector", "s-protocol", "s-day"].map($);
+  const complete = new Set((await rowsOf(print.data_day)).filter(r => r.tx_list_complete).map(r => r.protocol));
+  sSector.replaceChildren(...Object.keys(print.index).map(s => el("option", { selected: s === HERO }, s)));
+  sDay.replaceChildren(...Array.from({ length: WINDOW }, (_, i) => el("option", {}, addDays(print.data_day, -i))));
+  const protocols = () => {
+    const list = registry.filter(p => p.sector === sSector.value)
+      .sort((a, b) => (Number(print.window_revenue[b.id]) || 0) - (Number(print.window_revenue[a.id]) || 0));
+    const group = (label, items) => items.length
+      ? [Object.assign(el("optgroup", {}, ...items.map(p => el("option", { value: p.id }, p.name))), { label })] : [];
+    sProtocol.replaceChildren(
+      ...group(`Complete transaction list on ${print.data_day}`, list.filter(p => complete.has(p.id))),
+      ...group(`Sampled transaction list on ${print.data_day}`, list.filter(p => !complete.has(p.id))));
+  };
+  const show = () => showRow(registry.find(p => p.id === sProtocol.value), sDay.value);
+  sSector.onchange = () => { protocols(); show(); };
+  sProtocol.onchange = sDay.onchange = show;
+  for (const s of [sSector, sProtocol, sDay]) s.disabled = false;
+  protocols();
+  show();
+}
+
+let turn = 0;      // the latest choice wins when two loads overlap
+async function showRow(protocol, day) {
+  const mine = ++turn;
+  $("row").replaceChildren(el("p", { className: "muted" }, "Loading the row."));
+  $("txs").replaceChildren();
+  if (!protocol) return $("row").replaceChildren(el("p", {}, "No protocol is registered in this sector."));
+  let row;
+  try {
+    row = (await rowsOf(day)).find(r => r.protocol === protocol.id);
+  } catch (e) {
+    if (mine === turn) $("row").replaceChildren(fail(`The rows of ${day} could not be loaded (${e.message}).`));
+    return;
+  }
+  if (mine !== turn) return;
+  if (!row) return $("row").replaceChildren(el("p", {}, `No row is published for ${protocol.name} on ${day}.`));
+
+  const rule = protocol.rules.find(r => r.sha256 === row.rule);
+  const query = (rule ?? protocol.rules.at(-1))?.query_id;
+  const listed = el("dd", {}, row.tx_list_complete ? "complete" : "sample");
+  const facts = [];
+  const add = (label, dd) => facts.push(el("dt", {}, label), dd instanceof Node ? dd : el("dd", {}, dd));
+  add("Revenue", el("dd", { className: "big" }, row.missing ? "missing" : usd(row.revenue_usd)));
+  if (!row.missing) {
+    add("Transactions", int(row.tx_count));
+    add("Transaction list", listed);
+    add("Assets without a price", int(row.assets_without_price));
+  }
+  add("Rule hash", el("dd", {}, el("div", { className: "hash" }, row.rule ?? "none"), rule
+    ? el("div", {}, "Matches the registry: the row was produced by the registered rule.")
+    : el("div", { className: "fail" }, "Mismatch: this hash equals no rule recorded in the registry for this protocol.")));
+  if (query) add("Dune query", el("dd", {}, el("a", { href: `https://dune.com/queries/${query}`, target: "_blank", rel: "noopener" }, `dune.com/queries/${query}`),
+    rule ? "" : " (latest registered rule)"));
+  $("row").replaceChildren(el("dl", {}, ...facts));
+  if (row.missing) return;
+
+  const path = `data/${day}/tx/${protocol.id}.jsonl`;
+  $("txs").replaceChildren(el("p", { className: "muted" }, "Loading the transaction list."));
+  let list;
+  try {
+    list = await jsonl(path);
+  } catch (e) {
+    if (mine === turn) $("txs").replaceChildren(fail(`The transaction list could not be loaded (${e.message}).`));
+    return;
+  }
+  if (mine !== turn) return;
+  const entries = `${int(list.length)} ${list.length === 1 ? "entry" : "entries"}`;
+  const held = new Set(list.map(t => t[0])).size;
+  listed.textContent = row.tx_list_complete ? `complete, ${entries} listed`
+    : `sample: holds ${int(held)} of ${int(row.tx_count)} transactions, ${entries} listed`;
+  const decimals = new Map(row.assets.map(a => [a.mint, a.decimals]));
+  const body = el("tbody", {}, ...list.map(([sig, mint, raw]) => el("tr", {},
+    el("td", {}, el("a", { className: "hash", href: `https://explorer.solana.com/tx/${encodeURIComponent(sig)}`, target: "_blank", rel: "noopener", title: sig }, sig)),
+    el("td", { title: mint }, asset(mint)),
+    el("td", { className: "num", title: `${raw} base units` }, amount(raw, decimals.get(mint))))));
+  const head = el("tr", {}, ...["Signature", "Asset", "Native amount"].map((t, i) => el("th", { scope: "col", className: i === 2 ? "num" : "" }, t)));
+  $("txs").replaceChildren(
+    el("h3", {}, "Transactions"),
+    el("p", { className: "small muted" }, `${entries}, one per transaction and asset. Source: `, el("a", { href: path }, path)),
+    ...(list.length ? [el("div", { className: "list", tabIndex: 0, role: "region", ariaLabel: "Transaction list" }, el("table", {}, el("thead", {}, head), body))] : []));
+}
+
+const SYMBOLS = { So11111111111111111111111111111111111111112: "SOL", EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "USDC" };
+const asset = mint => SYMBOLS[mint] ?? (mint.length > 12 ? `${mint.slice(0, 4)}…${mint.slice(-4)}` : mint);
+function amount(raw, decimals) {
+  if (decimals === undefined) return `${raw} base units`;
+  const neg = raw.startsWith("-"), digits = raw.replace("-", "").padStart(decimals + 1, "0");
+  const whole = digits.slice(0, digits.length - decimals), frac = digits.slice(digits.length - decimals).replace(/0+$/, "");
+  return (neg ? "-" : "") + BigInt(whole).toLocaleString("en-US") + (frac && `.${frac}`);
+}
+console.assert(amount("-1500", 3) === "-1.5" && amount("246", 6) === "0.000246" && amount("7", 0) === "7" && amount("1000000", 2) === "10,000");
+
+// Load. A block that lacks its file says so and shows no values.
+
+const registryLoad = json("registry/protocols.json"), printLoad = json(`data/${DAY}/index.json`);
+registryLoad.catch(() => {});
+printLoad.then(hero).catch(e => $("print").replaceChildren(fail(`The print of ${DAY} could not be loaded (${e.message}).`)));
+Promise.all([printLoad, registryLoad]).then(([p, r]) => board(p, r))
+  .catch(e => $("boardbody").replaceChildren(fail(`The print of ${DAY} could not be loaded (${e.message}).`)));
+// the rows are fetched when the drill-down first comes near the screen
+new IntersectionObserver((hits, seen) => {
+  if (!hits.some(h => h.isIntersecting)) return;
+  seen.disconnect();
+  Promise.all([printLoad, registryLoad]).then(([p, r]) => drilldown(p, r))
+    .catch(e => $("row").replaceChildren(fail(`The rows could not be loaded (${e.message}).`)));
+}, { rootMargin: "300px" }).observe($("recompute"));
+</script>
+</body>
+</html>
