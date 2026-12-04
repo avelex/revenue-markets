@@ -123,6 +123,12 @@ Running on real data today: 59 public Dune queries, 14 days of revenue rows with
 2. **A trade on devnet.** The demo market is `APPS`: it passes the listing rule at 2x and no protocol dominates it. A 2x long against a scripted second trader, print, funding, close. A second market, `LAUNCH`, is switched on by a config line.
 3. **"Recompute it yourself."** A day's revenue of any protocol comes from a public SQL query; Jupiter Perps and DEX Screener, which have complete lists, are shown first. A script takes the published transaction list, reads each transaction from an RPC node and re-adds the fees.
 
+## Next steps
+
+- **Live:** the `APPS` perp on devnet.
+- **Next:** a second market, `LAUNCH`, on the same program.
+- **Later:** prediction markets on the same daily index.
+
 ---
 
 Sources: sector indexes — public Dune queries listed in `registry/protocols.json`, rows in `data/`, index in `data/2026-11-30/index.json`. Provisional history and total Solana revenue — [DefiLlama, overview API](https://api.llama.fi/overview/fees/solana?dataType=dailyRevenue). Network REV — [Solana Observer](https://solana-observer.com/metrics/rev).

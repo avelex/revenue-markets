@@ -4,13 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sector revenue perps on Solana</title>
-<meta name="description" content="Go long or short a Solana sector's share of protocol revenue. Every index traces down to transactions.">
+<meta name="description" content="Revenue is the signal, social media is the noise. An index of the revenue of major Solana protocols, by sector, that you can go long or short.">
 <link rel="icon" href="data:,">
 <style>
-/* Colour states where a number comes from: cobalt = computed from own rows, orange = provisional. */
 :root {
   --ground: #f1f3f9; --surface: #fff; --ink: #141a3c; --muted: #565e7d; --rule: #d3d9e8;
-  --own: #2340d9; --prov: #ad4e08; --other: #a9b2cb;
+  --own: #2340d9; --second: #c2410c; --other: #a9b2cb;
   --sans: "Avenir Next", "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -29,8 +28,7 @@ a { color: var(--own); text-underline-offset: .18em; }
 :focus-visible { outline: 3px solid var(--own); outline-offset: 2px; }
 .muted { color: var(--muted); }
 .small { font-size: .9375rem; }
-.hash { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .875em; overflow-wrap: anywhere; }
-.prov { color: var(--prov); font-size: .8125rem; font-weight: 600; border-bottom: 2px dashed var(--prov); white-space: nowrap; }
+.hash { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .875em; }
 .fail { color: #9c1c1c; font-weight: 600; overflow-wrap: anywhere; }
 .num { text-align: right; }
 
@@ -42,8 +40,9 @@ header nav .trade { padding: 6px 14px; background: var(--ink); color: #fff; text
 header nav .trade:hover { background: var(--own); }
 .label { color: var(--muted); font-size: .875rem; font-weight: 600; margin-bottom: 8px; }
 #hero { padding: 0 0 72px; }
-#hero h1 { margin: 40px 0 24px; }
+#hero h1 { margin: 16px 0 24px; }
 #hero h1 span { display: block; }
+.badge { display: inline-block; margin-top: 32px; padding: 4px 10px; border: 1px solid var(--rule); border-radius: 999px; background: var(--surface); font-size: .875rem; font-weight: 600; }
 .lead { font-size: 1.25rem; margin-bottom: 40px; }
 .value { font-size: clamp(2rem, 6vw, 3.5rem); font-weight: 700; line-height: 1.1; letter-spacing: -.02em; color: var(--own); white-space: nowrap; margin-bottom: 8px; }
 .value a { font-size: 1.0625rem; font-weight: 600; letter-spacing: 0; }
@@ -51,13 +50,17 @@ header nav .trade:hover { background: var(--own); }
 .strip > span { background: #c9d0e3; border-right: 1px solid var(--ground); overflow: hidden; padding: 8px; font-size: .8125rem; font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .strip > span.narrow { padding: 0; font-size: 0; }
 .strip > span.on { background: var(--own); color: #fff; }
-.facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 24px; margin: 20px 0 32px; }
-.facts dt { color: var(--muted); }
-.facts dd { margin: 0; min-width: 0; }
+.day { margin: 16px 0 32px; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .actions a { padding: 12px 20px; border: 2px solid var(--ink); color: var(--ink); text-decoration: none; font-weight: 600; border-radius: 4px; }
 .actions a:first-child { background: var(--ink); color: #fff; }
 .actions a:hover { background: var(--own); border-color: var(--own); color: #fff; }
+
+.cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; margin: 32px 0; padding: 0; list-style-position: inside; }
+.cols li::marker { font-weight: 700; }
+.cols h3 { display: inline; }
+.cols p { margin: 8px 0 0; }
+.worked { font-size: 1.375rem; font-weight: 600; max-width: none; }
 
 table { border-collapse: collapse; width: 100%; }
 th { text-align: left; font-weight: 600; font-size: .875rem; color: var(--muted); padding: 8px 16px 8px 0; vertical-align: bottom; }
@@ -73,24 +76,16 @@ select:hover { border-color: var(--own); }
 .charthead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; }
 .charthead h3 { margin: 0 0 4px; }
 .charthead p { margin: 0; }
-.key { display: flex; flex-wrap: wrap; gap: 4px 24px; list-style: none; margin: 16px 0 0; padding: 0; font-size: .9375rem; }
-.key svg { vertical-align: -1px; margin-right: 8px; }
-#plot svg { display: block; width: 100%; touch-action: pan-y; }
-#plot text { font: 500 13px var(--sans); fill: var(--muted); }
-#plot text.strong { fill: var(--ink); font-weight: 700; }
+.plot svg { display: block; width: 100%; touch-action: pan-y; }
+.plot text { font: 500 13px var(--sans); fill: var(--muted); }
+.plot text.strong { fill: var(--ink); font-weight: 700; }
+.plot a text { fill: var(--own); text-decoration: underline; }
 .readout { min-height: 1.6em; margin: 12px 0 0; font-weight: 600; }
 
-.cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; margin: 32px 0 0; padding: 0; }
-ol.cols { list-style-position: inside; }
-ol.cols li::marker { font-weight: 700; }
-ol.cols h3 { display: inline; }
-ol.cols p, .cols p { margin: 8px 0 0; }
-.example { border-left: 4px solid var(--ink); padding-left: 24px; margin: 48px 0 32px; }
-.result { font-size: 1.375rem; font-weight: 600; }
-.loss { max-width: none; }
-.cols.two { grid-template-columns: 1fr 1fr; }
-.figure { font-size: 1.5rem; }
-summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.case { margin: 48px 0 0; }
+.case h3 { font-size: 1.5rem; }
+.case h4 { margin: 24px 0 4px; font-size: 1rem; }
+.swatch { font-weight: 700; }
 
 .picks { display: grid; grid-template-columns: 1fr 1.6fr 1fr; gap: 16px; margin: 32px 0; }
 .row dl { display: grid; grid-template-columns: 14rem 1fr; margin: 0 0 32px; }
@@ -102,29 +97,23 @@ summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
 .list th { position: sticky; top: 0; background: var(--surface); }
 .list th, .list td { padding: 8px 16px; }
 .list td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.list th:first-child { width: 46%; }
 
 .links { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 24px 0 0; }
 
 @media (max-width: 720px) {
   section { padding: 56px 0; }
   .wrap { padding: 0 16px; }
-  .cols, .cols.two, .picks { grid-template-columns: 1fr; gap: 24px; }
-  .picks { gap: 16px; }
-  .facts { grid-template-columns: 1fr; gap: 0; }
-  .facts dd { margin-bottom: 8px; }
+  .cols, .picks { grid-template-columns: 1fr; gap: 16px; }
   .row dl { grid-template-columns: 1fr; }
   .row dd { border-top: 0; padding-top: 0; }
   .row dt { padding-bottom: 0; }
   .board thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .board tr { display: grid; grid-template-columns: 1fr auto; gap: 0 16px; padding: 12px 0; border-top: 1px solid var(--rule); }
   .board td { border: 0; padding: 2px 0; }
-  .board td.num { padding-right: 0; text-align: left; }
-  .board td.idx { text-align: right; }
-  .board td:nth-child(n+3) { grid-column: 1 / -1; }
+  .board td.idx { text-align: right; padding-right: 0; }
+  .board td:nth-child(3) { grid-column: 1 / -1; }
   .board td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
   .list th, .list td { padding: 8px; font-size: .875rem; }
-  .list th:first-child { width: 40%; }
 }
 </style>
 </head>
@@ -134,7 +123,7 @@ summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
     <strong data-name></strong>
     <nav aria-label="Page">
       <a href="#markets">Markets</a>
-      <a href="#how">How it works</a>
+      <a href="#examples">Examples</a>
       <a href="#verify">Verify</a>
       <a href="https://github.com/avelex/revenue-markets">GitHub</a>
       <a class="trade" href="trade.html">Trade</a>
@@ -145,8 +134,9 @@ summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
 <main>
 <section id="hero">
   <div class="wrap">
-    <h1><span>Trade the narrative.</span><span>Settle on revenue.</span></h1>
-    <p class="lead">Go long or short a Solana sector's share of protocol revenue, on an index where every number traces down to transactions.</p>
+    <p class="badge">Built on Solana</p>
+    <h1><span>Social media is noise.</span><span>Revenue is the signal.</span></h1>
+    <p class="lead">The index counts the revenue of major Solana protocols, sector by sector, and you can go long or short a sector's share of it.</p>
     <div id="print" aria-live="polite"><p class="muted">Loading the daily index.</p></div>
     <div class="actions">
       <a href="trade.html">Trade <span data-hero></span> on devnet</a>
@@ -155,69 +145,41 @@ summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
   </div>
 </section>
 
-<section id="why" class="surface">
+<section id="calc" class="surface">
   <div class="wrap">
-    <p class="label">Why revenue</p>
-    <h2>Revenue shows which sector is winning</h2>
-    <div class="cols">
-      <div><h3 class="figure">Tokens price unlocks</h3><p>A token prices unlocks, emissions and market beta rather than what a sector earns. You can be right about the sector and lose on the token.</p></div>
-      <div><h3 class="figure">$80.8M, 4.6x the network</h3><p>Solana protocols earned $80.8M in the four weeks to 2026-11-30 (<a href="https://api.llama.fi/overview/fees/solana?dataType=dailyRevenue">DefiLlama</a>). That is 4.6x the network's own revenue (<a href="https://solana-observer.com/metrics/rev">Solana Observer</a>).</p></div>
-      <div id="tracked" aria-live="polite"><p class="muted">Loading the daily index.</p></div>
-    </div>
-  </div>
-</section>
-
-<section id="how">
-  <div class="wrap">
-    <p class="label">How it works</p>
-    <h2>The index is the fact. The price is the bet.</h2>
-    <p>The index is the measured fact: what a sector earned. The perp price is the expectation: where traders think the index will go. Trading happens on the <a href="trade.html">devnet trading page</a>.</p>
+    <p class="label">How the index is calculated</p>
+    <h2>An index is one sector's share of revenue</h2>
     <ol class="cols">
-      <li><h3>Trade</h3><p>You trade against a virtual pool. Orders fill instantly, and traders set the pool price.</p></li>
-      <li><h3>Funding</h3><p>Once a day, funding pulls the pool price toward the index. One side pays the other.</p></li>
-      <li><h3>Liquidation</h3><p>Liquidations run on the index. A spike in the pool price cannot liquidate you.</p></li>
+      <li><h3>Count</h3><p>A public rule counts each protocol's revenue per day from its transactions.</p></li>
+      <li><h3>Sum</h3><p>Revenue is summed per sector over the last 14 days.</p></li>
+      <li><h3>Share</h3><p>The index is the sector's share of the total, in percentage points.</p></li>
     </ol>
-
-    <div class="example">
-      <h3>Example: a long on <code>APPS</code></h3>
-      <p class="muted small">A worked example, not a live quote. Entry at the index of 2026-11-30; the exit price is an assumption.</p>
-      <p>You expect a rotation into apps and buy 1 contract at 31.35: $31,350 notional, $15,675 margin at 2x <span class="prov">prov.</span> The index moves to 34.00, other traders bid the pool price up with it, and you close at 34.00.</p>
-      <p class="result">1 × $1,000 × (34.00 − 31.35) = $2,650 before fees and funding</p>
-      <p>At the minimum lot of 0.01 the same trade takes $156.75 of margin and makes $26.50.</p>
-      <p class="loss small">The loss case: the fall from 40.43 on 2026-09-21 to 27.12 on 2026-11-02 <span class="prov">prov.</span> (−33%) costs a 2x long about two thirds of its margin.</p>
-    </div>
-
-    <details>
-      <summary>Details: contract parameters</summary>
-      <table>
-        <tbody>
-          <tr><td>Contract</td><td>$1,000 per 1 pp of index; minimum lot 0.01</td></tr>
-          <tr><td>Leverage</td><td>Up to 2x <span class="prov">prov.</span>: 50% initial margin, 5% maintenance</td></tr>
-          <tr><td>Trade price</td><td>Virtual pool: trades fill instantly, no external LPs needed. An order cannot push the price more than 10% away from the index</td></tr>
-          <tr><td>Funding</td><td>Once a day, average pool price − index, capped at ±2% of notional. One side pays the other</td></tr>
-          <tr><td>Liquidations</td><td>On the index, not on the pool price</td></tr>
-          <tr><td>Daily index</td><td>Published once a day, on data with a 2-day lag</td></tr>
-          <tr><td>Margin</td><td>USDC</td></tr>
-        </tbody>
-      </table>
-    </details>
+    <div id="worked" aria-live="polite"><p class="muted">Loading the daily index.</p></div>
   </div>
 </section>
 
-<section id="markets" class="surface">
+<section id="markets">
   <div class="wrap">
     <p class="label">Markets</p>
-    <h2>Every index is one sector's share of revenue</h2>
-    <p>Each index is a sector's share of tracked revenue over 14 days, in percentage points, where tracked revenue covers the registered protocols and not all of Solana. <code data-hero></code> is the market open on devnet.</p>
-    <p class="small"><span class="prov">prov.</span> is short for provisional: the value rests on DefiLlama's external series. The latest index is computed from own data. Older history and every one-year statistic keep the mark until a year of own data exists.</p>
+    <h2 id="leader">Which sector is winning</h2>
+    <p>Each index covers the registered protocols: major Solana protocols whose revenue can be computed from public chain data. <code data-hero></code> is the market open on devnet.</p>
     <div id="boardbody"><p class="muted">Loading the daily index.</p></div>
+  </div>
+</section>
+
+<section id="examples" class="surface">
+  <div class="wrap">
+    <p class="label">Index examples</p>
+    <h2>Revenue moved with the market in two cases</h2>
+    <p class="small muted">Revenue in these examples comes from DefiLlama's daily series for the registered protocols, prices from DefiLlama's coin prices. Each revenue value is the sum over the 14 days ending on that day, the window the index uses.</p>
+    <div id="cases" aria-live="polite"><p class="muted">Loading the examples.</p></div>
   </div>
 </section>
 
 <section id="verify">
   <div class="wrap">
     <p class="label">Verify</p>
-    <h2>You can check every number down to the transaction</h2>
+    <h2>You can check every revenue record down to the transaction</h2>
     <p>Choose a sector, a protocol and a day. You get that protocol's revenue record for the day, with the public query that produced it and the transactions behind it.</p>
     <p id="root" class="small muted"></p>
     <div class="picks">
@@ -230,48 +192,14 @@ summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
   </div>
 </section>
 
-<section id="differs" class="surface">
-  <div class="wrap">
-    <p class="label">How it differs</p>
-    <h2>Attention markets trade what people watch. This one trades what they pay for.</h2>
-    <div class="cols two">
-      <div><h3>Attention markets</h3><p><a href="https://monad.xyz/blog/perpetual-attention-markets">Trendle</a> and <a href="https://colosseum.com/projects/explore/motion-markets">Motion Markets</a> settle on an index built from posts, views and searches. That index has no external fact behind it. This one is computed from payments.</p></div>
-      <div><h3>Revenue credit</h3><p><a href="https://colosseum.com/projects/explore/attn.markets">attn.markets</a> advances cash against a single app's revenue. <span data-name></span> lets anyone go long or short a whole sector.</p></div>
-    </div>
-  </div>
-</section>
-
-<section id="roadmap">
-  <div class="wrap">
-    <p class="label">Roadmap</p>
-    <h2><code>APPS</code> is live on devnet. <code>LAUNCH</code> is next.</h2>
-    <ol class="cols">
-      <li><h3>Live</h3><p>The <code>APPS</code> perp on devnet.</p></li>
-      <li><h3>Next</h3><p>A second market, <code>LAUNCH</code>, on the same program.</p></li>
-      <li><h3>Later</h3><p>Prediction markets on the same daily index.</p></li>
-    </ol>
-  </div>
-</section>
-
-<section id="faq" class="surface">
-  <div class="wrap">
-    <p class="label">FAQ</p>
-    <h2>The index moves once a day, and a price spike cannot liquidate you</h2>
-    <details><summary>Is the index real-time?</summary><p>No, the index is published once a day on data with a 2-day lag. Each daily publication is called a print.</p></details>
-    <details><summary>What if one protocol is most of a sector?</summary><p>Then the index follows that protocol, and the markets board names it with its share. The demo market <code>APPS</code> has no dominant protocol.</p></details>
-    <details><summary>Who takes the other side of my trade?</summary><p>A virtual pool takes it, at a price that traders' orders set. The pool holds no outside liquidity, so winners are paid by losers.</p></details>
-    <details><summary>Can a price spike liquidate me?</summary><p>No. Liquidations run on the index, so a spike in the pool price cannot liquidate a position.</p></details>
-    <details><summary>Where does the data come from?</summary><p>Each protocol has a public Dune query, and each revenue record lists its transactions in full up to 1,000 and as a sample above that. Values marked provisional rest on DefiLlama's series.</p></details>
-  </div>
-</section>
-
-<section id="start">
+<section id="start" class="surface">
   <div class="wrap">
     <p class="label">Trade</p>
     <h2>Take a side on a Solana sector's revenue</h2>
+    <p>The index is the measured fact; the perp price is the bet on where it goes next.</p>
     <div class="actions"><a href="trade.html">Trade <span data-hero></span> on devnet</a></div>
     <p class="links">
-      <a href="https://github.com/avelex/revenue-markets/blob/main/One-Pager.md">One-pager, with the full list of limitations</a>
+      <a href="https://github.com/avelex/revenue-markets/blob/main/One-Pager.md">One-pager: limitations, landscape and next steps</a>
       <a href="https://github.com/avelex/revenue-markets">Repository</a>
     </p>
   </div>
@@ -279,10 +207,8 @@ summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
 </main>
 
 <script type="module">
-const DAY = "2026-11-30";            // data day of the print this page shows
+const DAY = "2026-11-30";            // data day of the daily index this page shows
 const NAME = "[NAME]";               // project name
-const FIRST_OWN_DAY = "2026-11-30";  // first print from own rows; never changes. History before it is the external series.
-// ponytail: assumes every data day since then has own rows; index.json does not say which history days are own
 const WINDOW = 14;
 const HERO = "APPS";
 
@@ -308,14 +234,57 @@ const jsonl = async path => (await text(path)).split("\n").filter(Boolean).map(l
 const pp = v => (v / 1e4).toFixed(2);
 const int = n => n.toLocaleString("en-US");
 const usd = v => Number(v).toLocaleString("en-US", { style: "currency", currency: "USD" });
-const prov = (label = "prov.") => el("span", { className: "prov", title: "Provisional: rests on the external series" }, label);
+const compact = v => v.toLocaleString("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 });
+const millions = v => `$${(v / 1e6).toFixed(1)}M`;
+const size = (a, b) => `${Math.abs(100 * (b / a - 1)).toFixed(0)}%`;
+const pct = (a, b) => `${b >= a ? "+" : "−"}${Math.abs(100 * (b / a - 1)).toFixed(0)}%`;
 const fail = message => el("p", { className: "fail" }, message);
 const sum = list => list.reduce((a, b) => a + b, 0);
 const addDays = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
+const short = h => h.length > 12 ? `${h.slice(0, 4)}…${h.slice(-4)}` : h;
+const hash = h => el("span", { className: "hash", title: h }, short(h));
+// redraw on a width change only, so a chart is drawn once per layout
+const onWidth = (box, draw) => { let w = 0; new ResizeObserver(() => { if (box.clientWidth !== w) { w = box.clientWidth; draw(w); } }).observe(box); };
 
 document.title = `${NAME}: sector revenue perps on Solana`;
 document.querySelectorAll("[data-name]").forEach(e => { e.textContent = NAME; });
 document.querySelectorAll("[data-hero]").forEach(e => { e.textContent = HERO; });
+
+// Line chart shared by the board and the examples. A null value is a gap.
+
+const path = (values, x, y) => {
+  let d = "", pen = false;
+  values.forEach((v, i) => {
+    if (v != null) d += `${pen ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`;
+    pen = v != null;
+  });
+  return d;
+};
+
+function lineChart({ W, H, days, series, zero = true, tick = v => v, marks = [], R = 16, label }) {
+  const L = 56, T = 20, B = 32;
+  const all = series.flatMap(s => s.values).filter(v => v != null);
+  const raw = (Math.max(...all) - (zero ? 0 : Math.min(...all))) / 5 || 1, pow = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map(m => m * pow).find(s => s >= raw);
+  const lo = zero ? 0 : Math.floor(Math.min(...all) / step) * step, hi = Math.ceil(Math.max(...all) / step) * step;
+  const x = i => L + i * (W - L - R) / Math.max(1, days.length - 1), y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo || 1));
+  const grid = [];
+  for (let v = lo; v <= hi + step / 1e6; v += step) grid.push(svg("g", {},
+    svg("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--rule)" }),
+    svg("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, tick(v, step))));
+  const firsts = days.flatMap((d, i) => d.endsWith("-01") ? [i] : []);
+  const every = Math.max(1, Math.ceil(firsts.length * 64 / (W - L - R)));
+  const months = firsts.filter((_, k) => k % every === 0).map(i => svg("text", { x: x(i), y: H - 8, "text-anchor": "middle" },
+    new Date(days[i]).toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" })));
+  const marked = marks.map(m => [days.indexOf(m.day), m]).filter(([i]) => i >= 0).map(([i, m]) => svg("g", {},
+    svg("line", { x1: x(i), x2: x(i), y1: T - 8, y2: H - B, stroke: "var(--ink)", "stroke-dasharray": "3 3" }),
+    ...(m.name ? [svg("a", { href: m.url, target: "_blank", rel: "noopener" },
+      svg("text", { x: x(i) + (x(i) > W / 2 ? -6 : 6), y: T - 6, "text-anchor": x(i) > W / 2 ? "end" : "start" }, m.name))] : [])));
+  const root = svg("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": label },
+    ...grid, ...months, ...marked,
+    ...series.map(s => svg("path", { d: path(s.values, x, y), fill: "none", stroke: s.color, "stroke-width": s.width ?? 2 })));
+  return { root, x, y, L, R, T, B };
+}
 
 // Hero
 
@@ -329,128 +298,88 @@ function hero(print) {
     el("span", { className: s === HERO ? "on" : v < 70000 ? "narrow" : "", title: `${s} ${pp(v)}` }, v < 70000 ? "" : s)));
   strip.style.gridTemplateColumns = sectors.map(([, v]) => `minmax(0, ${v}fr)`).join(" ");
   strip.ariaLabel = "Revenue of tracked sectors by share: " + sectors.map(([s, v]) => `${s} ${pp(v)}`).join(", ");
-  $("print").replaceChildren(value, strip, el("dl", { className: "facts" },
-    el("dt", {}, "Data day"), el("dd", {}, print.data_day)));
+  $("print").replaceChildren(value, strip, el("p", { className: "day muted" }, `Data day ${print.data_day}`));
 }
 
-// Sector board
+// Calculation, board and the one-year chart
+
+function revenueBySector(print, registry) {
+  const out = {};
+  for (const p of registry) if (p.id in print.window_revenue) {
+    (out[p.sector] ??= []).push({ name: p.name, revenue: Number(print.window_revenue[p.id]) });
+  }
+  return out;
+}
+
+function worked(print, registry) {
+  const bySector = revenueBySector(print, registry);
+  const total = sum(Object.values(bySector).flat().map(p => p.revenue)), mine = sum((bySector[HERO] ?? []).map(p => p.revenue));
+  $("worked").replaceChildren(
+    el("p", { className: "worked" }, `${HERO}: ${millions(mine)} ÷ ${millions(total)} = ${(100 * mine / total).toFixed(2)}`),
+    el("p", { className: "small muted" }, `${HERO} revenue over the 14 days to ${print.data_day}, divided by the revenue of all registered protocols.`));
+}
 
 function board(print, registry) {
-  const inSector = s => registry.filter(p => p.sector === s && p.id in print.window_revenue)
-    .map(p => ({ name: p.name, revenue: Number(print.window_revenue[p.id]) }));
-  const rows = Object.entries(print.index).map(([s, v]) => {
-    const list = inSector(s), total = sum(list.map(p => p.revenue)), stat = print.statistic[s];
+  const bySector = revenueBySector(print, registry);
+  const rows = Object.entries(print.index).sort((a, b) => b[1] - a[1]).map(([s, v]) => {
+    const list = bySector[s] ?? [], total = sum(list.map(p => p.revenue));
     const top = list.reduce((a, b) => (b.revenue > a.revenue ? b : a), { name: "none", revenue: 0 });
-    const mark = () => stat?.provisional ? [" ", prov()] : [];
-    const tier = !stat?.max_leverage ? "prediction markets only" : stat.max_leverage > 1 ? `up to ${stat.max_leverage}x` : "1x";
-    const cells = [
+    return el("tr", {},
       el("td", {}, el("b", {}, s)),
       el("td", { className: "num idx" }, pp(v)),
-      el("td", {}, total ? `${top.name}, ${(100 * top.revenue / total).toFixed(0)}%` : "no revenue"),
-      el("td", { className: "num" }, ...(stat ? [`${(100 * stat.weekly_move).toFixed(0)}%`, ...mark()] : ["no full year"])),
-      el("td", {}, tier, ...mark()),
-    ];
-    ["", "", "Largest", "Largest 7-day move", "Leverage"].forEach((l, i) => { if (l) cells[i].dataset.label = l; });
-    return el("tr", {}, ...cells);
+      el("td", {}, total ? `${top.name}, ${(100 * top.revenue / total).toFixed(0)}%` : "no revenue"));
   });
-  const heads = ["Sector", "Index, pp", "Largest protocol, share of sector", "Largest 7-day move", "Leverage"];
+  rows.forEach(r => { r.lastChild.dataset.label = "Largest"; });
+  const leader = Object.entries(print.index).sort((a, b) => b[1] - a[1])[0];
+  $("leader").textContent = `${leader[0]} earns the largest share: ${pp(leader[1])} points`;
   const registered = registry.filter(p => p.id in print.window_revenue);
   const total = sum(registered.map(p => Number(print.window_revenue[p.id])));
   const n = Object.keys(print.index).length;
-  const money = `$${(total / 1e6).toFixed(1)}M`;
-  const scope = `over ${WINDOW} days for ${registered.length} protocols in ${n === 11 ? "eleven" : n} sectors`;
-  $("tracked").replaceChildren(el("h3", { className: "figure" }, `${money} tracked`),
-    el("p", {}, `Revenue counted from public chain data ${scope}, up to ${print.data_day}.`));
-  const pick = el("select", { id: "s-chart" }, ...Object.keys(print.index).map(s => el("option", { selected: s === HERO }, s)));
-  const plot = el("div", { id: "plot" }), range = el("p", { className: "small muted" });
-  const readout = el("p", { className: "readout" });
+  const pick = el("select", {}, ...Object.keys(print.index).map(s => el("option", { selected: s === HERO }, s)));
+  const plot = el("div", { className: "plot" }), range = el("p", { className: "small muted" }), readout = el("p", { className: "readout" });
   $("boardbody").replaceChildren(
     el("table", { className: "board" },
-      el("thead", {}, el("tr", {}, ...heads.map((t, i) => el("th", { scope: "col", className: i === 1 || i === 3 ? "num" : "" }, t)))),
+      el("thead", {}, el("tr", {}, ...["Sector", "Index, pp", "Largest protocol, share of sector"].map((t, i) => el("th", { scope: "col", className: i === 1 ? "num" : "" }, t)))),
       el("tbody", {}, ...rows)),
-    el("p", { className: "total" }, `${money} ${scope}`),
+    el("p", { className: "total" }, `${millions(total)} over ${WINDOW} days for ${registered.length} protocols in ${n === 11 ? "eleven" : n} sectors`),
     el("div", { className: "charthead" },
       el("div", {}, el("h3", {}, `Index over ${Object.keys(print.history).length} data days`), range),
       el("label", {}, "Sector", pick)),
-    el("ul", { className: "key" },
-      el("li", {}, svg("svg", { width: 28, height: 12 }, svg("path", { d: "M0 6H28", stroke: "var(--prov)", "stroke-width": 2, "stroke-dasharray": "5 4" })), "External series, provisional"),
-      el("li", {}, svg("svg", { width: 14, height: 12 }, svg("circle", { cx: 6, cy: 6, r: 5, fill: "var(--own)" })), "Own data"),
-      el("li", {}, svg("svg", { width: 14, height: 12 }, svg("circle", { cx: 6, cy: 6, r: 4, fill: "var(--surface)", stroke: "var(--prov)", "stroke-width": 2 })), "External value for the same day, provisional"),
-      el("li", {}, svg("svg", { width: 28, height: 12 }, svg("path", { d: "M0 6H28", stroke: "var(--other)", "stroke-width": 1, "stroke-dasharray": "5 4" })), "Other sectors")),
     readout, plot);
   const draw = () => chart(print, pick.value, plot, range, readout);
   pick.onchange = draw;
-  let width = 0;
-  new ResizeObserver(() => { if (plot.clientWidth !== width) { width = plot.clientWidth; draw(); } }).observe(plot);
+  onWidth(plot, draw);
 }
 
 function chart(print, sector, plot, range, readout) {
-  const days = Object.keys(print.history).sort(), last = print.data_day;
-  const series = s => days.map(d => print.history[d]?.[s] ?? null);   // a day without an index is a gap
-  const own = d => d >= FIRST_OWN_DAY;
+  const days = Object.keys(print.history).sort(), last = days.length - 1;
+  const series = s => days.map(d => print.history[d]?.[s] ?? null);
   const values = series(sector), real = values.filter(v => v !== null);
-  const external = print.external_index?.[sector];
   const lo = Math.min(...real), hi = Math.max(...real), dayOf = v => days[values.indexOf(v)];
-  range.replaceChildren(`${sector}: low ${pp(lo)} on ${dayOf(lo)}, high ${pp(hi)} on ${dayOf(hi)} `, ...(days.some(d => !own(d)) ? [prov("provisional")] : []));
-
-  const W = plot.clientWidth, H = W < 600 ? 300 : 400, L = 40, R = 116, T = 16, B = 32;
-  const peak = Math.max(hi, external ?? 0) / 1e4 * 1.08 || 1;
-  const step = [.1, .2, .5, 1, 2, 5, 10, 20].find(s => peak / s <= 6) ?? 25, top = Math.ceil(peak / step) * step;
-  const x = i => L + i * (W - L - R) / (days.length - 1), y = v => T + (H - T - B) * (1 - v / 1e4 / top);
-  // own days and external days are separate paths, so a solid own line appears once there are two own prints
-  const path = (vals, want) => {
-    let d = "", pen = false;
-    vals.forEach((v, i) => {
-      const ok = v !== null && own(days[i]) === want;
-      if (ok) d += `${pen ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`;
-      pen = ok;
-    });
-    return d;
-  };
-  const line = (vals, want, color, w) => svg("path", { d: path(vals, want), fill: "none", stroke: color, "stroke-width": w, ...(want ? {} : { "stroke-dasharray": "5 4" }) });
-  const end = days.indexOf(last);
-  const dot = (v, isOwn, color, r) => v == null ? "" : svg("circle", { cx: x(end), cy: y(v), r, fill: isOwn ? color : "var(--surface)", stroke: isOwn ? "var(--surface)" : color, "stroke-width": isOwn ? 1 : 2 });
-
-  const ys = [];
-  for (let v = 0; v <= top + 1e-9; v += step) ys.push(v);
-  const grid = ys.map(v => svg("g", {},
-    svg("line", { x1: L, x2: W - R, y1: y(v * 1e4), y2: y(v * 1e4), stroke: "var(--rule)" }),
-    svg("text", { x: L - 8, y: y(v * 1e4) + 4, "text-anchor": "end" }, v.toFixed(step < 1 ? 1 : 0))));
-  const every = W < 600 ? 3 : 2;
-  const months = days.flatMap((d, i) => d.endsWith("-01") && (Number(d.slice(5, 7)) % every === 0) && i < days.length - 10
-    ? [svg("text", { x: x(i), y: H - 8, "text-anchor": "middle" }, new Date(d).toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" }))] : []);
-
-  // the two values of the print day, pushed apart when they are closer than a line of text
-  const labels = [[values[end], "var(--own)", "own"], ...(external == null ? [] : [[external, "var(--prov)", "external"]])].sort((a, b) => b[0] - a[0]);
-  const ly = labels.map(([v]) => y(v));
-  if (ly.length > 1 && ly[1] - ly[0] < 18) { const mid = (ly[0] + ly[1]) / 2; ly[0] = mid - 9; ly[1] = mid + 9; }
-
+  range.textContent = `${sector}: low ${pp(lo)} on ${dayOf(lo)}, high ${pp(hi)} on ${dayOf(hi)}`;
+  const W = plot.clientWidth, H = W < 600 ? 300 : 400;
   const others = Object.keys(print.index).filter(s => s !== sector);
-  const cross = svg("line", { y1: T, y2: H - B, stroke: "var(--ink)", "stroke-width": 1, visibility: "hidden" });
+  const c = lineChart({ W, H, days, R: 64, tick: (v, step) => (v / 1e4).toFixed(step < 1e4 ? 1 : 0),
+    label: `${sector} index, ${days[0]} to ${days[last]}. Low ${pp(lo)}, high ${pp(hi)}. Use the arrow keys to read days.`,
+    series: [...others.map(s => ({ values: series(s), color: "var(--other)", width: 1 })), { values, color: "var(--own)" }] });
+  const { root, x, y } = c;
+  const cross = svg("line", { y1: c.T, y2: H - c.B, stroke: "var(--ink)", visibility: "hidden" });
   const spot = svg("circle", { r: 4, fill: "var(--ink)", visibility: "hidden" });
-  const root = svg("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0,
-      "aria-label": `${sector} index, ${days[0]} to ${last}. Low ${pp(lo)}, high ${pp(hi)}. Last day: own ${pp(values[end])}${external == null ? "" : `, external ${pp(external)}`}. Use the arrow keys to read days.` },
-    svg("clipPath", { id: "clip" }, svg("rect", { x: 0, y: T - 8, width: W, height: H - B - T + 14 })),
-    ...grid, ...months,
-    svg("g", { "clip-path": "url(#clip)" },
-      ...others.flatMap(s => [line(series(s), false, "var(--other)", 1), line(series(s), true, "var(--other)", 1),
-        dot(print.external_index?.[s], false, "var(--other)", 2.5), dot(print.history[last]?.[s], true, "var(--other)", 3)]),
-      line(values, false, "var(--prov)", 2), line(values, true, "var(--own)", 2)),
-    cross, spot, dot(external, false, "var(--prov)", 5), dot(values[end], true, "var(--own)", 6),
-    ...labels.map(([v, , word], i) => svg("text", { x: x(end) + 12, y: ly[i] + 4, class: "strong" }, `${pp(v)} ${word}`)));
-
-  let at = end;
+  const end = values[last];
+  root.append(cross, spot, ...(end == null ? [] : [svg("circle", { cx: x(last), cy: y(end), r: 5, fill: "var(--own)" }),
+    svg("text", { x: x(last) + 10, y: y(end) + 4, class: "strong" }, pp(end))]));
+  root.setAttribute("tabindex", 0);
+  let at = last;
   const show = i => {
-    at = Math.max(0, Math.min(days.length - 1, i));
-    const v = values[at], d = days[at];
-    const ext = d === last && external != null ? [`; external ${pp(external)} `, prov("provisional")] : [];
-    readout.replaceChildren(`${d}: ${sector} ${v === null ? "no index" : pp(v)} `, ...(own(d) ? ["from own data", ...ext] : [prov("external series, provisional")]));
+    at = Math.max(0, Math.min(last, i));
+    const v = values[at];
+    readout.textContent = `${days[at]}: ${sector} ${v === null ? "no index" : pp(v)}`;
     for (const e of [cross, spot]) e.setAttribute("visibility", v === null ? "hidden" : "visible");
     cross.setAttribute("x1", x(at)); cross.setAttribute("x2", x(at));
     if (v !== null) { spot.setAttribute("cx", x(at)); spot.setAttribute("cy", y(v)); }
   };
-  const rest = () => { show(end); for (const e of [cross, spot]) e.setAttribute("visibility", "hidden"); };
-  root.onpointermove = root.onpointerdown = e => show(Math.round((e.clientX - root.getBoundingClientRect().left - L) / (W - L - R) * (days.length - 1)));
+  const rest = () => { show(last); for (const e of [cross, spot]) e.setAttribute("visibility", "hidden"); };
+  root.onpointermove = root.onpointerdown = e => show(Math.round((e.clientX - root.getBoundingClientRect().left - c.L) / (W - c.L - c.R) * last));
   root.onpointerleave = root.onblur = rest;
   root.onkeydown = e => {
     const move = { ArrowLeft: -1, ArrowRight: 1, PageUp: -30, PageDown: 30 }[e.key];
@@ -458,6 +387,54 @@ function chart(print, sector, plot, range, readout) {
   };
   plot.replaceChildren(root);
   rest();
+}
+
+// Index examples, from the frozen file data/examples.json
+
+const ends = series => { const days = Object.keys(series).sort(); return [series[days[0]], series[days.at(-1)]]; };
+const daysOf = ex => Object.keys(Object.values(ex.revenue)[0]).sort().filter(d => d >= ex.from && d <= ex.to);
+
+function examples(data) {
+  const launch = data.launch, trend = data.trend;
+  const [r0, r1] = ends(launch.revenue.LAUNCH), [s0, s1] = ends(launch.price.SOL);
+  const bear = r1 < r0 && s1 < s0;
+  const trendText = ["PREDICT", "PERPS"].map(s => { const [a, b] = ends(trend.revenue[s]); return `${s} revenue went from ${compact(a)} to ${compact(b)}`; });
+  const rose = ["PREDICT", "PERPS"].every(s => { const [a, b] = ends(trend.revenue[s]); return b > a; });
+  const links = trend.events.flatMap((e, i) => [i ? " and " : "", el("a", { href: e.url, target: "_blank", rel: "noopener" }, e.name), ` (from ${e.day})`]);
+
+  const launchBox = el("div", { className: "plot" }), trendBox = el("div", { className: "plot" });
+  $("cases").replaceChildren(
+    el("div", { className: "case" },
+      el("h3", {}, `Launch revenue ${r1 < r0 ? "fell" : "rose"} ${size(r0, r1)} while SOL ${s1 < s0 ? "fell" : "rose"} ${size(s0, s1)}`),
+      el("p", { className: "muted small" }, `${launch.from} to ${launch.to}`),
+      el("p", {}, `LAUNCH revenue went from ${compact(r0)} to ${compact(r1)} (${pct(r0, r1)}), and SOL from ${usd(s0)} to ${usd(s1)} (${pct(s0, s1)}).`
+        + (bear ? " Revenue fell with the price: a bear-market signal." : "")),
+      launchBox),
+    el("div", { className: "case" },
+      el("h3", {}, `Predict and perps revenue ${rose ? "rose" : "moved"} in the same months`),
+      el("p", { className: "muted small" }, `${trend.from} to ${trend.to}`),
+      el("p", {}, `${trendText.join(" and ")}. Solana hackathons in the same period: `, ...links, "."),
+      trendBox));
+
+  onWidth(launchBox, W => {
+    const days = daysOf(launch), at = s => days.map(d => s[d] ?? null);
+    const rebased = sym => { const s = at(launch.price[sym]); return s.map(v => v == null ? null : 100 * v / s[0]); };
+    launchBox.replaceChildren(
+      el("h4", {}, "LAUNCH 14-day revenue, USD"),
+      lineChart({ W, H: 220, days, tick: compact, series: [{ values: at(launch.revenue.LAUNCH), color: "var(--own)" }],
+        label: `LAUNCH revenue from ${compact(r0)} to ${compact(r1)}` }).root,
+      el("h4", {}, el("span", { className: "swatch", style: "color: var(--ink)" }, "BTC"), " and ",
+        el("span", { className: "swatch", style: "color: var(--second)" }, "SOL"), `, rebased to 100 on ${days[0]}`),
+      lineChart({ W, H: 180, days, zero: false, series: [{ values: rebased("BTC"), color: "var(--ink)" }, { values: rebased("SOL"), color: "var(--second)" }],
+        label: `BTC and SOL rebased to 100. SOL ${pct(s0, s1)}` }).root);
+  });
+  onWidth(trendBox, W => {
+    const days = daysOf(trend);
+    trendBox.replaceChildren(...["PREDICT", "PERPS"].flatMap((s, i) => [
+      el("h4", {}, `${s} 14-day revenue, USD`),
+      lineChart({ W, H: 200, days, tick: compact, series: [{ values: days.map(d => trend.revenue[s][d] ?? null), color: "var(--own)" }],
+        marks: trend.events.map(e => i ? { day: e.day } : e), label: `${s} revenue, ${days[0]} to ${days.at(-1)}` }).root]));
+  });
 }
 
 // Recompute drill-down
@@ -470,6 +447,12 @@ function rowsOf(day) {
     cache.set(day, p);
   }
   return cache.get(day);
+}
+
+function records(print) {
+  const first = addDays(print.data_day, 1 - WINDOW);
+  $("root").replaceChildren(`Revenue records from ${first} to ${print.data_day} can be checked here. `,
+    `The daily index of ${print.data_day} commits to its ${int(print.rows)} revenue records with the Merkle root `, hash(print.root), ".");
 }
 
 async function drilldown(print, registry) {
@@ -489,7 +472,6 @@ async function drilldown(print, registry) {
   const show = () => showRow(registry.find(p => p.id === sProtocol.value), sDay.value);
   sSector.onchange = () => { protocols(); show(); };
   sProtocol.onchange = sDay.onchange = show;
-  $("root").replaceChildren(`Merkle root over the ${int(print.rows)} revenue records of the daily index of ${print.data_day}: `, el("span", { className: "hash" }, print.root));
   for (const s of [sSector, sProtocol, sDay]) s.disabled = false;
   protocols();
   show();
@@ -522,7 +504,7 @@ async function showRow(protocol, day) {
     add("Transaction list", listed);
     add("Assets without a price", int(row.assets_without_price));
   }
-  add("Rule hash", el("dd", {}, el("div", { className: "hash" }, row.rule ?? "none"), rule
+  add("Rule hash", el("dd", {}, el("div", {}, row.rule ? hash(row.rule) : "none"), rule
     ? el("div", {}, "Matches the registry: the record was produced by the registered rule.")
     : el("div", { className: "fail" }, "Mismatch: this hash equals no rule recorded in the registry for this protocol.")));
   if (query) add("Dune query", el("dd", {}, el("a", { href: `https://dune.com/queries/${query}`, target: "_blank", rel: "noopener" }, `dune.com/queries/${query}`),
@@ -530,11 +512,11 @@ async function showRow(protocol, day) {
   $("row").replaceChildren(el("dl", {}, ...facts));
   if (row.missing) return;
 
-  const path = `data/${day}/tx/${protocol.id}.jsonl`;
+  const file = `data/${day}/tx/${protocol.id}.jsonl`;
   $("txs").replaceChildren(el("p", { className: "muted" }, "Loading the transaction list."));
   let list;
   try {
-    list = await jsonl(path);
+    list = await jsonl(file);
   } catch (e) {
     if (mine === turn) $("txs").replaceChildren(fail(`The transaction list could not be loaded (${e.message}).`));
     return;
@@ -546,18 +528,17 @@ async function showRow(protocol, day) {
     : `sample: holds ${int(held)} of ${int(row.tx_count)} transactions, ${entries} listed`;
   const decimals = new Map(row.assets.map(a => [a.mint, a.decimals]));
   const body = el("tbody", {}, ...list.map(([sig, mint, raw]) => el("tr", {},
-    el("td", {}, el("a", { className: "hash", href: `https://explorer.solana.com/tx/${encodeURIComponent(sig)}`, target: "_blank", rel: "noopener", title: sig }, sig)),
-    el("td", { title: mint }, asset(mint)),
+    el("td", {}, el("a", { className: "hash", href: `https://explorer.solana.com/tx/${encodeURIComponent(sig)}`, target: "_blank", rel: "noopener", title: sig }, short(sig))),
+    el("td", { title: mint }, SYMBOLS[mint] ?? short(mint)),
     el("td", { className: "num", title: `${raw} base units` }, amount(raw, decimals.get(mint))))));
   const head = el("tr", {}, ...["Signature", "Asset", "Native amount"].map((t, i) => el("th", { scope: "col", className: i === 2 ? "num" : "" }, t)));
   $("txs").replaceChildren(
     el("h3", {}, "Transactions"),
-    el("p", { className: "small muted" }, `${entries}, one per transaction and asset. Source: `, el("a", { href: path }, path)),
+    el("p", { className: "small muted" }, `${entries}, one per transaction and asset. Source: `, el("a", { href: file }, file)),
     ...(list.length ? [el("div", { className: "list", tabIndex: 0, role: "region", ariaLabel: "Transaction list" }, el("table", {}, el("thead", {}, head), body))] : []));
 }
 
 const SYMBOLS = { So11111111111111111111111111111111111111112: "SOL", EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "USDC" };
-const asset = mint => SYMBOLS[mint] ?? (mint.length > 12 ? `${mint.slice(0, 4)}…${mint.slice(-4)}` : mint);
 function amount(raw, decimals) {
   if (decimals === undefined) return `${raw} base units`;
   const neg = raw.startsWith("-"), digits = raw.replace("-", "").padStart(decimals + 1, "0");
@@ -565,14 +546,18 @@ function amount(raw, decimals) {
   return (neg ? "-" : "") + BigInt(whole).toLocaleString("en-US") + (frac && `.${frac}`);
 }
 console.assert(amount("-1500", 3) === "-1.5" && amount("246", 6) === "0.000246" && amount("7", 0) === "7" && amount("1000000", 2) === "10,000");
+console.assert(short("3ezm2SWBEn76AF6MKii9rZGw1UigcXSEjG2yX8bxWFr19U4Yddoz3U1hWWNvPqLqEGQEgSn6yN2rpp9G1vCTko5k") === "3ezm…ko5k" && short("APPS") === "APPS");
 
 // Load. A block that lacks its file says so and shows no values.
 
 const registryLoad = json("registry/protocols.json"), printLoad = json(`data/${DAY}/index.json`);
 registryLoad.catch(() => {});
-printLoad.then(hero).catch(e => $("print").replaceChildren(fail(`The daily index of ${DAY} could not be loaded (${e.message}).`)));
-Promise.all([printLoad, registryLoad]).then(([p, r]) => board(p, r))
-  .catch(e => { for (const id of ["tracked", "boardbody"]) $(id).replaceChildren(fail(`The daily index of ${DAY} could not be loaded (${e.message}).`)); });
+const lost = e => fail(`The daily index of ${DAY} could not be loaded (${e.message}).`);
+printLoad.then(p => { hero(p); records(p); }).catch(e => { $("print").replaceChildren(lost(e)); $("root").replaceChildren(lost(e)); });
+Promise.all([printLoad, registryLoad]).then(([p, r]) => { worked(p, r); board(p, r); })
+  .catch(e => { for (const id of ["worked", "boardbody"]) $(id).replaceChildren(lost(e)); });
+json("data/examples.json").then(examples)
+  .catch(e => $("cases").replaceChildren(fail(`The examples could not be loaded (${e.message}).`)));
 // the rows are fetched when the drill-down first comes near the screen
 new IntersectionObserver((hits, seen) => {
   if (!hits.some(h => h.isIntersecting)) return;
