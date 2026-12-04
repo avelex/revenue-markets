@@ -10,7 +10,7 @@
 <meta property="og:description" content="Revenue is the signal, social media is the noise. An index of the revenue of major Solana protocols, by sector, that you can go long or short.">
 <meta property="og:image" content="assets/hero-noise-wide.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="assets/logo.svg">
 <style>
 /*
  * Design Read: Darkroom silver-halide monochrome + Signal Vermilion editorial financial landing page
@@ -236,10 +236,9 @@ code {
 }
 
 .brand-mark {
-  width: 12px;
-  height: 12px;
-  background: var(--accent);
-  border-radius: var(--radius);
+  width: 18px;
+  height: 18px;
+  display: block;
   flex-shrink: 0;
 }
 
@@ -1288,7 +1287,10 @@ table {
 <header class="site-header">
   <div class="wrap header-inner">
     <a class="brand" href="#hero">
-      <span class="brand-mark" aria-hidden="true"></span>
+      <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="1" y="1" width="14" height="22" rx="0.5" fill="currentColor"/>
+        <rect x="17.5" y="1" width="5.5" height="22" rx="0.5" fill="var(--accent)"/>
+      </svg>
       <strong data-name></strong>
     </a>
     <nav aria-label="Page">
@@ -1423,7 +1425,7 @@ table {
   <div class="wrap">
     <div class="footer-inner">
       <div class="footer-about">
-        <a class="brand" href="#hero"><span class="brand-mark" aria-hidden="true"></span><strong data-name></strong></a>
+        <a class="brand" href="#hero"><svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="1" y="1" width="14" height="22" rx="0.5" fill="currentColor"/><rect x="17.5" y="1" width="5.5" height="22" rx="0.5" fill="var(--accent)"/></svg><strong data-name></strong></a>
         <p>Sector revenue perps on Solana. An index of protocol revenue by sector that you can go long or short.</p>
       </div>
       <nav class="footer-cols" aria-label="Footer">
