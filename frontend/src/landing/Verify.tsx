@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { HERO, WINDOW } from "../config";
 import { Fail } from "../components/Fail";
+import { useWidth } from "../components/LineChart";
 import { SectorIcon } from "../components/SectorIcon";
 import { jsonl, rowsOf, type Board, type Loaded, type Print, type Protocol, type Row, type Tx } from "../lib/data";
 import { addDays, amount, compact, int, short, sum, usd } from "../lib/format";
@@ -20,30 +21,35 @@ function ShareVisual({ protocol, day, dayRows, registry }: { protocol: Protocol;
   if (!topPeers.some(p => p.id === protocol.id) && peerRows.some(p => p.id === protocol.id)) {
     topPeers[topPeers.length - 1] = peerRows.find(p => p.id === protocol.id)!;
   }
+  const box = useRef<HTMLDivElement>(null);
+  const W = useWidth(box); // one SVG unit is one CSS pixel, so the labels keep their size on a phone
   if (!topPeers.length) return null;
   const maxRev = Math.max(1, ...topPeers.map(p => p.rev));
+  const shareOf = (rev: number) => (sectorTotal > 0 ? `${(100 * rev / sectorTotal).toFixed(0)}%` : "0%");
+  const BAR_X = 132, VALUE_W = 104; // name column, and room for a value such as "$149.9K (24%)"
   return (
-    <div className="share-visual">
-      <svg viewBox={`0 0 460 ${Math.max(112, 30 + topPeers.length * 26)}`} role="img" aria-label={`${protocol.name} share of ${protocol.sector} revenue on ${day}`}>
-        <text x={0} y={14} fill="var(--muted)" fontFamily="var(--mono)" fontSize={11.5}>
-          {`${protocol.sector} revenue breakdown on ${day} (${compact(sectorTotal)} total)`}
-        </text>
-        {topPeers.map((p, i) => {
-          const y = 30 + i * 26, bw = Math.max(4, Math.round(205 * p.rev / maxRev)), mineRow = p.id === protocol.id;
-          const share = sectorTotal > 0 ? `${(100 * p.rev / sectorTotal).toFixed(0)}%` : "0%";
-          return (
-            <Fragment key={p.id}>
-              <text x={0} y={y + 12} fill={mineRow ? "var(--ink)" : "var(--muted)"} fontFamily="var(--mono)" fontSize={11.5} fontWeight={mineRow ? 600 : 400}>
-                {p.name.length > 16 ? `${p.name.slice(0, 15)}…` : p.name}
-              </text>
-              <rect x={132} y={y + 2} width={bw} height={12} rx={1.5} fill={mineRow ? "var(--accent)" : "var(--rule-strong)"} />
-              <text x={458} y={y + 12} textAnchor="end" fill={mineRow ? "var(--accent-bright)" : "var(--muted)"} fontFamily="var(--mono)" fontSize={11.5} fontWeight={mineRow ? 600 : 400}>
-                {`${compact(p.rev)} (${share})`}
-              </text>
-            </Fragment>
-          );
-        })}
-      </svg>
+    <div className="share-visual" ref={box}>
+      <p className="tx-head">{`${protocol.sector} revenue breakdown on ${day} (${compact(sectorTotal)} total)`}</p>
+      {W > 0 && (
+        <svg viewBox={`0 0 ${W} ${Math.max(82, topPeers.length * 26)}`} role="img"
+          aria-label={`${protocol.sector} revenue on ${day}: ${topPeers.map(p => `${p.name} ${compact(p.rev)}, ${shareOf(p.rev)}`).join("; ")}`}>
+          {topPeers.map((p, i) => {
+            const y = i * 26, bw = Math.max(4, Math.round((W - BAR_X - VALUE_W) * p.rev / maxRev)), mineRow = p.id === protocol.id;
+            return (
+              <Fragment key={p.id}>
+                <text x={0} y={y + 12} fill={mineRow ? "var(--ink)" : "var(--muted)"} fontFamily="var(--mono)" fontSize={12} fontWeight={mineRow ? 600 : 400}>
+                  <title>{p.name}</title>
+                  {p.name.length > 16 ? `${p.name.slice(0, 15)}…` : p.name}
+                </text>
+                <rect x={BAR_X} y={y + 2} width={bw} height={12} rx={1.5} fill={mineRow ? "var(--accent)" : "var(--rule-strong)"} />
+                <text x={W - 2} y={y + 12} textAnchor="end" fill={mineRow ? "var(--accent-bright)" : "var(--muted)"} fontFamily="var(--mono)" fontSize={12} fontWeight={mineRow ? 600 : 400}>
+                  {`${compact(p.rev)} (${shareOf(p.rev)})`}
+                </text>
+              </Fragment>
+            );
+          })}
+        </svg>
+      )}
     </div>
   );
 }
@@ -140,21 +146,10 @@ function useRecord(print: Print | null, registry: Protocol[], protocol: Protocol
 const byRevenue = (print: Print) => (a: Protocol, b: Protocol) =>
   (Number(print.window_revenue[b.id]) || 0) - (Number(print.window_revenue[a.id]) || 0);
 
-// Monospace audit receipt drill-down. Its records load when the block first comes near the screen.
+// Monospace audit receipt drill-down. The selects are enabled as soon as the daily index arrives,
+// whatever the scroll position: a disabled select is skipped by the Tab key.
 export function Verify({ data, loadRows = rowsOf, loadTxs = jsonl<Tx> }: { data: Loaded<Board> } & Loaders) {
-  const ref = useRef<HTMLElement>(null);
-  const [near, setNear] = useState(false);
-  useEffect(() => {
-    const watch = new IntersectionObserver(hits => {
-      if (!hits.some(h => h.isIntersecting)) return;
-      watch.disconnect();
-      setNear(true);
-    }, { rootMargin: "300px" });
-    watch.observe(ref.current!);
-    return () => watch.disconnect();
-  }, []);
-
-  const ready = near && data.status === "ready";
+  const ready = data.status === "ready";
   const print = ready ? data.data[0] : null, registry = ready ? data.data[1] : [];
   const [sector, setSector] = useState(HERO);
   const [protocolId, setProtocolId] = useState<string | null>(null);
@@ -164,10 +159,10 @@ export function Verify({ data, loadRows = rowsOf, loadTxs = jsonl<Tx> }: { data:
   const protocol = protocols.find(p => p.id === protocolId) ?? protocols[0];
   const shownDay = day ?? days[0];
   const view = useRecord(print, registry, protocol, shownDay, loadRows, loadTxs);
-  const failed = near && data.status === "error";
+  const failed = data.status === "error";
 
   return (
-    <section id="verify" ref={ref}>
+    <section id="verify">
       <div className="wrap">
         <div className="section-head">
           <h2>You can check every revenue record down to the transaction</h2>

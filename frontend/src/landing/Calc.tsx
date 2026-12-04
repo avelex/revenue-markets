@@ -28,8 +28,8 @@ function Flow({ print, registry, width, txLabel }: { print: Print; registry: Pro
     <desc id="flow-desc">{`A public rule counts each protocol's revenue per day from its Solana transactions. Revenue of ${protocols.length} protocols is summed into ${sectors.length} sectors over ${WINDOW} days. Each sector's share of the total is its index; ${HERO} is ${pp(print.index[HERO])}.`}</desc>
   );
 
-  if (width < 600) {
-    // Compact vertical 4-stage flow for mobile screens (zero horizontal clipping)
+  if (width < 820) {
+    // Compact vertical 4-stage flow. The wide drawing is 1032 units across, so below about 820px its labels shrink under 9px.
     const W = 342, H = 374, cx = 171;
     const vArrow = (y1: number, y2: number, label: string, c = MUTED) => [
       <line key={`${label}-l`} x1={cx} y1={y1} x2={cx} y2={y2 - 2} stroke={c} strokeWidth={1.5} markerEnd={`url(#flow-arrow-v${c === OWN ? "-own" : ""})`} />,
@@ -61,7 +61,7 @@ function Flow({ print, registry, width, txLabel }: { print: Print; registry: Pro
       ];
     });
     return (
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="flow-title flow-desc">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" style={{ maxWidth: 420, marginInline: "auto" }} aria-labelledby="flow-title flow-desc">
         {title}
         {desc}
         <defs>{head("flow-arrow-v", MUTED)}{head("flow-arrow-v-own", OWN)}</defs>
@@ -200,7 +200,6 @@ export function Calc({ data }: { data: Loaded<Board> }) {
         </div>
         <div id="worked" className="worked-bar">
           {data.status === "loading" && <p className="muted" style={{ margin: 0 }}>Loading the daily index.</p>}
-          {lost}
           {data.status === "ready" && <Worked print={data.data[0]} registry={data.data[1]} />}
         </div>
       </div>

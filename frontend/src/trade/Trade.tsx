@@ -1,8 +1,15 @@
+import { useEffect } from "react";
 import { Link } from "react-router";
 import { Wordmark } from "../components/Wordmark";
 
 /** Placeholder until the trading interface exists. */
 export function Page({ title, text }: { title: string; text: string }) {
+  // A route change resets nothing by itself: name the tab after the view, and give it back on leaving.
+  useEffect(() => {
+    const landing = document.title;
+    document.title = `${title} · REM`;
+    return () => { document.title = landing; };
+  }, [title]);
   return (
     <>
       <header className="site-header nav">
@@ -14,7 +21,7 @@ export function Page({ title, text }: { title: string; text: string }) {
         <section>
           <div className="wrap">
             <div className="section-head">
-              <h1>{title}</h1>
+              <h1 tabIndex={-1} ref={h => { h?.focus(); }}>{title}</h1>
               <p className="muted">{text}</p>
             </div>
             <p><Link to="/">Back to the landing page</Link></p>

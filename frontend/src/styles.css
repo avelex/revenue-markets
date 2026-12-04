@@ -287,6 +287,8 @@ header nav a[aria-current] { color: var(--ink); text-decoration: underline; }
   display: flex;
   flex-direction: column;
   gap: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .mobile-drawer[hidden] { display: none; }
@@ -372,8 +374,8 @@ header nav a[aria-current] { color: var(--ink); text-decoration: underline; }
   inset: 0;
   z-index: 1;
   background:
-    linear-gradient(90deg, rgba(17, 17, 18, 0.86) 0%, rgba(17, 17, 18, 0.66) 36%, rgba(17, 17, 18, 0.16) 60%, rgba(17, 17, 18, 0.22) 100%),
-    linear-gradient(180deg, rgba(17, 17, 18, 0.38) 0%, transparent 18%, rgba(17, 17, 18, 0.56) 76%, var(--ground) 100%);
+    linear-gradient(90deg, rgba(17, 17, 18, 0.88) 0%, rgba(17, 17, 18, 0.84) 56%, rgba(17, 17, 18, 0.2) 78%, rgba(17, 17, 18, 0.22) 100%),
+    linear-gradient(180deg, rgba(17, 17, 18, 0.38) 0%, transparent 18%, rgba(17, 17, 18, 0.84) 76%, var(--ground) 100%);
 }
 
 .hero-bg img {
@@ -671,6 +673,12 @@ header nav a[aria-current] { color: var(--ink); text-decoration: underline; }
   row-gap: 20px;
   align-items: start;
 }
+
+/* Loading and error states span the whole grid, not one of its twelve tracks */
+#boardbody > .fail,
+#boardbody > .skel,
+#boardbody > .skel + p,
+.worked-bar > .muted { grid-column: 1 / -1; }
 
 .spotlight-chart {
   grid-column: span 6;
@@ -1341,7 +1349,7 @@ footer.closing > .wrap {
   .cta-media { aspect-ratio: 21 / 9; }
   .hero-bg::after {
     background:
-      linear-gradient(180deg, rgba(17, 17, 18, 0.84) 0%, rgba(17, 17, 18, 0.62) 52%, rgba(17, 17, 18, 0.88) 84%, var(--ground) 100%);
+      linear-gradient(180deg, rgba(17, 17, 18, 0.84) 0%, rgba(17, 17, 18, 0.84) 52%, rgba(17, 17, 18, 0.88) 84%, var(--ground) 100%);
   }
   .hero-bg img { object-position: 50% 52%; }
 }
@@ -1408,13 +1416,14 @@ footer.closing > .wrap {
   #verify .section-head { margin-bottom: 18px; }
   .receipt { gap: 14px; }
   .picks {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 1fr;
     gap: 10px;
   }
-  .picks label:last-child { grid-column: 1 / -1; }
   .row { padding: 16px; gap: 14px; }
   .row dl { grid-template-columns: 1fr; gap: 12px; }
   .tx-pane { padding: 14px 14px 16px; }
+  .list { overflow-x: auto; }
+  .list table { table-layout: auto; }
   .list th, .list td { padding: 0 8px; font-size: 0.75rem; }
   .list th { padding-block: 9px; }
   .list td { padding-block: 10px; }
