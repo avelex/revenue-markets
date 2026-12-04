@@ -87,7 +87,7 @@ section {
 }
 
 /* Short sections fill one screen, so no neighbour shows in their frame */
-#calc, #verify, #start {
+#calc, #verify {
   min-height: 100svh;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1015,7 +1015,7 @@ select:disabled { opacity: 1; cursor: not-allowed; }
 }
 
 .list {
-  max-height: max(400px, 100svh - 520px);
+  max-height: max(280px, 100svh - 630px);
   overflow-y: auto;
   border: 1px solid var(--rule);
   border-radius: var(--radius);
@@ -1064,7 +1064,7 @@ table {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: 44px;
-  align-items: start;
+  align-items: center;
 }
 
 .cta-lead {
@@ -1079,8 +1079,11 @@ table {
   overflow: hidden;
   border: 1px solid var(--rule);
   background: var(--surface-alt);
-  aspect-ratio: 1376 / 768;
+  aspect-ratio: 21 / 9;
 }
+
+/* The closing call is a strip above the footer, not a screen of its own */
+#start { padding: 56px 0; }
 
 .cta-media img {
   display: block;
@@ -1114,7 +1117,7 @@ table {
   gap: 28px;
 }
 
-.footer-cols h2 {
+.footer-cols p {
   margin: 0 0 6px;
   font: 600 0.8125rem var(--mono);
   letter-spacing: 0;
@@ -1177,6 +1180,20 @@ table {
 }
 
 /* Responsive collapse (< 1024px & < 768px) */
+/* Desktop: Markets fills one screen, Examples two with one case a screen */
+@media (min-width: 1025px) {
+  #markets { padding: 56px 0; min-height: 100svh; }
+  #markets .section-head { margin-bottom: 28px; }
+  #boardbody { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: 20px; }
+  #markets .spotlight-chart { margin-bottom: 0; }
+  .sector-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sector-cell { padding-block: 13px; }
+  #examples { min-height: 200svh; display: grid; grid-template-columns: minmax(0, 1fr); }
+  #examples .wrap { display: grid; grid-template-rows: auto 1fr; }
+  #examples .case-list { display: grid; height: 100%; grid-template-rows: 1fr calc(100svh - 96px); }
+  .case-row { align-items: center; }
+}
+
 @media (max-width: 1100px) {
   .tape { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
@@ -1411,7 +1428,7 @@ table {
       </div>
       <nav class="footer-cols" aria-label="Footer">
         <div>
-          <h2>Page</h2>
+          <p>Page</p>
           <ul>
             <li><a href="#markets">Markets</a></li>
             <li><a href="#examples">Examples</a></li>
@@ -1420,7 +1437,7 @@ table {
           </ul>
         </div>
         <div>
-          <h2>Project</h2>
+          <p>Project</p>
           <ul>
             <li><a href="https://github.com/avelex/revenue-markets/blob/main/One-Pager.md">One-pager: limitations, landscape and next steps</a></li>
             <li><a href="https://github.com/avelex/revenue-markets">Repository</a></li>
@@ -1438,7 +1455,7 @@ table {
 
 <script type="module">
 const DAY = "2026-11-30";            // data day of the daily index this page shows
-const NAME = "[NAME]";               // project name
+const NAME = "REM";               // project name
 const WINDOW = 14;
 const HERO = "APPS";
 
@@ -1722,7 +1739,7 @@ function chart(print, sector, plot, range, readout) {
   const values = series(sector), real = values.filter(v => v !== null);
   const lo = Math.min(...real), hi = Math.max(...real), dayOf = v => days[values.indexOf(v)];
   range.textContent = `${sector}: low ${pp(lo)} on ${dayOf(lo)}, high ${pp(hi)} on ${dayOf(hi)}`;
-  const W = plot.clientWidth, H = W < 540 ? 280 : 370;
+  const W = plot.clientWidth, H = W < 540 ? 280 : Math.max(200, Math.min(400, innerHeight - 520));
   const others = Object.keys(print.index).filter(s => s !== sector);
   const c = lineChart({ W, H, days, R: 62, tick: (v, step) => (v / 1e4).toFixed(step < 1e4 ? 1 : 0),
     label: `${sector} index, ${days[0]} to ${days[last]}. Low ${pp(lo)}, high ${pp(hi)}. Use the arrow keys to read days.`,
