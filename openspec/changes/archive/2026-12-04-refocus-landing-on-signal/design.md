@@ -71,11 +71,15 @@ The percentage changes in each example text are computed in the page from the fi
 
 ### One series, no own and external split
 
-`FIRST_OWN_DAY`, the provisional styles, the legend and the double dot on the print day are deleted. The board chart draws `history` as it is. The verify block derives its first and last checkable day from the days that have a `rows.jsonl` in the window.
+`FIRST_OWN_DAY`, the provisional styles, the legend and the double dot on the print day are deleted. The board chart draws `history` as it is. The verify block's day choice holds only the 14 window days, which all have a `rows.jsonl`.
 
-### Short hashes by one helper
+### Short signatures by one helper
 
-One function returns the first four and last four characters with an ellipsis. Every place that prints a signature, rule hash or root calls it and sets the full value as `title`.
+One function returns the first four and last four characters with an ellipsis. Every place that prints a signature or an asset address calls it and sets the full value as `title`.
+
+### Verify shows revenue and transactions only
+
+The revenue record shows revenue and transaction count, then the transaction list. The rule hash and its registry check, the query link, the list status, the count of assets without a price, the Merkle root paragraph and the hero's "verified" link are deleted; the hero's secondary action still leads to the block. Protocols are listed by window revenue, largest first, without grouping by list completeness. Visitor-facing text names no query engine or data vendor; the one-pager carries the sources.
 
 ### Removed blocks are deleted, not hidden
 
@@ -84,7 +88,7 @@ The `why`, `how`, `differs`, `roadmap` and `faq` sections and their script and s
 ## Risks / Trade-offs
 
 - [Summer price did not fall] → The launch text drops the bear-market wording by rule. If the example then has no point, move the window or replace the example before freezing the file.
-- [Example values come from DefiLlama, the board from own records] → The examples are in dollars and the board in share, so no figure appears twice with two values. The verify block names the checkable days.
+- [Example values come from DefiLlama, the board from own records] → The examples are in dollars and the board in share, so no figure appears twice with two values. The verify block offers only the published days; the one-pager states the sources.
 - [A judge reads unmarked history as own data] → Accepted by the owner. The one-pager states the source of the history.
 - [Hackathon start days fall outside the trend window] → The mark is omitted and the link stays in the text; widen the window in the script if both should show.
 - [`PREDICT` is one protocol and `LAUNCH` is 94% `pump.fun`] → Accepted by the owner; the board still names the largest protocol and its share.

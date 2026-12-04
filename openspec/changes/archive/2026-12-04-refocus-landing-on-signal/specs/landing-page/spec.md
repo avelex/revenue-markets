@@ -18,7 +18,7 @@ The page SHALL be a single page with six blocks in this order: hero, how the ind
 - **THEN** the page offers a link to the one-pager and does not list them itself
 
 ### Requirement: Hero shows the latest print
-The hero SHALL show a tagline that sets revenue against social noise, one sentence that says what the index counts and what a visitor can trade, the `APPS` index of the latest print in percentage points with two decimals, and the data day of that print. It SHALL offer two actions: a primary action that opens the trading page and a secondary action that goes to the verify block. It SHALL offer a link from the index to the verify block in place of the printed Merkle root.
+The hero SHALL show a tagline that sets revenue against social noise, one sentence that says what the index counts and what a visitor can trade, the `APPS` index of the latest print in percentage points with two decimals, and the data day of that print. It SHALL offer two actions: a primary action that opens the trading page and a secondary action that goes to the verify block.
 
 #### Scenario: Print for 2026-11-30
 - **WHEN** the latest print has data day 2026-11-30 and an `APPS` value of 313508
@@ -29,8 +29,8 @@ The hero SHALL show a tagline that sets revenue against social noise, one senten
 - **THEN** it says the index counts the revenue of major Solana protocols and that a sector's share of it can be traded
 
 #### Scenario: Root leads to the drill-down
-- **WHEN** a visitor activates the "verified" link next to the index in the hero
-- **THEN** the page moves to the verify block
+- **WHEN** a visitor activates the secondary action of the hero
+- **THEN** the page moves to the verify block, and the hero shows no link or hash next to the index
 
 #### Scenario: Primary action
 - **WHEN** a visitor activates the primary action of the hero
@@ -78,7 +78,7 @@ Every block after the hero SHALL have a heading that states a claim about the pr
 - **THEN** the headings say that the index is a sector's share of revenue, which sector is winning, that revenue moved before or with the market in two cases, that the numbers can be checked, and what a visitor can trade
 
 ### Requirement: Reader-facing text uses plain terms
-Text shown to a visitor, including loading and error messages, SHALL say "daily index" where the system says "print" and "revenue record" where the system says "row". The words "print" and "provisional" SHALL NOT appear in text shown to a visitor.
+Text shown to a visitor, including loading and error messages, SHALL say "daily index" where the system says "print" and "revenue record" where the system says "row". The words "print" and "provisional" SHALL NOT appear in text shown to a visitor. Text shown to a visitor SHALL NOT name the query engine or the data vendor behind the numbers.
 
 #### Scenario: Index file unavailable
 - **WHEN** the file of the latest print cannot be loaded
@@ -86,7 +86,37 @@ Text shown to a visitor, including loading and error messages, SHALL say "daily 
 
 #### Scenario: Verify block
 - **WHEN** a visitor reads the introduction of the verify block
-- **THEN** it says the visitor gets one protocol's revenue record for one day, with the query that produced it and the transactions behind it
+- **THEN** it says the visitor gets one protocol's revenue record for one day and the transactions behind it
+
+#### Scenario: No vendor names
+- **WHEN** the text shown to a visitor is searched for the names of the query engine and the data vendor
+- **THEN** neither name is found
+
+### Requirement: Drill-down from a sector to a revenue row
+The drill-down SHALL let a visitor choose a sector, then one of its protocols, then one of the 14 days of the window, and SHALL then show that revenue row: revenue in USD and transaction count. Protocols SHALL be listed by window revenue, largest first. A missing row SHALL be shown as missing, not as zero.
+
+#### Scenario: Row with a complete list
+- **WHEN** a visitor chooses a protocol and a day whose row has 640 transactions and a complete list
+- **THEN** the page shows the revenue and 640 transactions, and no rule hash, query link, list status or count of assets without a price
+
+#### Scenario: Row with a sampled list
+- **WHEN** the chosen row has 13,856 transactions and an incomplete list
+- **THEN** the page shows the revenue, 13,856 transactions and the published entries, without a list status
+
+#### Scenario: Protocol order
+- **WHEN** a visitor chooses `APPS` and Axiom has the largest window revenue of the sector
+- **THEN** Axiom is the first protocol offered
+
+#### Scenario: Missing row
+- **WHEN** the chosen row is marked missing
+- **THEN** the page shows "missing" and no revenue figure
+
+### Requirement: No private endpoints
+The page SHALL read only files published in the public repository and SHALL link only to public services. It SHALL NOT call an RPC node, SHALL NOT call a data provider's API and SHALL NOT contain any key or credential.
+
+#### Scenario: Page source inspected
+- **WHEN** the page and its scripts are read in full
+- **THEN** they contain no API key, no RPC endpoint and no request to a non-public service
 
 ## ADDED Requirements
 
@@ -160,11 +190,11 @@ The values of both examples SHALL be read from one file published in the reposit
 - **THEN** the examples show the same values as before
 
 ### Requirement: Traceability claim names its days
-Wherever the page says that values trace down to transactions, it SHALL limit the statement to the daily index or name the days covered. The verify block SHALL state the first and last day for which revenue records are published.
+Wherever the page says that values trace down to transactions, it SHALL limit the statement to the daily index or name the days covered. The verify block SHALL offer only days for which revenue records are published.
 
 #### Scenario: Verify block for the index of 2026-11-30
 - **WHEN** revenue records are published for 2026-11-17 to 2026-11-30
-- **THEN** the verify block states that records from 2026-11-17 to 2026-11-30 can be checked
+- **THEN** the day choice of the verify block offers 2026-11-17 to 2026-11-30 and no other day
 
 #### Scenario: Example charts
 - **WHEN** a visitor reads the index examples block
@@ -178,21 +208,21 @@ The final call to action SHALL state in one sentence that the index is the measu
 - **THEN** it holds one sentence on fact and bet and one action that opens the trading page
 
 ### Requirement: Hashes are shown in short form
-Every transaction signature, rule hash and Merkle root that the page shows SHALL appear as its first four and last four characters joined by an ellipsis. The full value SHALL be available as the hover title, and for a signature also in the link target.
+Every transaction signature and asset address that the page shows SHALL appear as its first four and last four characters joined by an ellipsis. The full value SHALL be available as the hover title, and for a signature also in the link target. The page SHALL NOT show a rule hash or a Merkle root.
 
 #### Scenario: Signature in the transaction list
 - **WHEN** the list holds the signature `3ezm2SWBEn76AF6MKii9rZGw1UigcXSEjG2yX8bxWFr19U4Yddoz3U1hWWNvPqLqEGQEgSn6yN2rpp9G1vCTko5k`
 - **THEN** the page shows `3ezm…ko5k`, and the link opens the full signature in the explorer
 
-#### Scenario: Rule hash
-- **WHEN** a revenue record shows its rule hash
-- **THEN** the hash appears in short form and the full hash is in its hover title
+#### Scenario: Revenue record
+- **WHEN** a visitor opens a revenue record in the verify block
+- **THEN** the page shows no rule hash and no Merkle root
 
 ## REMOVED Requirements
 
 ### Requirement: One-year chart separates own and external values
 **Reason**: The owner decided to draw history as one series; the split and its labels made the board harder to read.
-**Migration**: Replaced by "One-year chart". The days that can be checked are named by "Traceability claim names its days".
+**Migration**: Replaced by "One-year chart". The days that can be checked are bounded by "Traceability claim names its days".
 
 ### Requirement: Provisional statistics are marked
 **Reason**: The board no longer shows leverage tiers, weekly moves or one-year ranges, so no provisional statistic remains on the page.
@@ -225,3 +255,7 @@ Every transaction signature, rule hash and Merkle root that the page shows SHALL
 ### Requirement: FAQ answers the first objections
 **Reason**: Removed to keep the page to six blocks.
 **Migration**: The one-pager answers the same objections in "What we don't promise".
+
+### Requirement: Rule hash check
+**Reason**: The owner removed the rule hash from the page; the verify block shows the revenue and the transactions behind it.
+**Migration**: Rows and the registry keep the rule hash, and the check stays reproducible from the repository.

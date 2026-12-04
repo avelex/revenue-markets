@@ -31,9 +31,10 @@
 
 ## 5. Verify block and call to action
 
-- [x] 5.1 Add one short-hash helper and use it for signatures, rule hashes and the root, with the full value in `title`; verify no string of more than 12 hash characters is visible in the verify block and a signature link opens the full transaction in the explorer
-- [x] 5.2 State the first and last day with published revenue records in the verify block, derived from the window; verify it reads 2026-11-17 to 2026-11-30 for the current index
+- [x] 5.1 Add one short-hash helper and use it for signatures and asset addresses, with the full value in `title`; verify no string of more than 12 hash characters is visible in the verify block and a signature link opens the full transaction in the explorer
+- [x] 5.2 Reduce the revenue record to revenue and transaction count, delete the rule hash, query link, list status, assets without a price, the root paragraph and the transaction source line, and list protocols by window revenue; verify the `APPS` list starts with Axiom and the day choice offers 2026-11-17 to 2026-11-30 only
 - [x] 5.3 Reduce the final call to action to one sentence on fact and bet plus the devnet trade action; verify the page holds no worked trade, margin figure or liquidation case
+- [x] 5.4 Delete the hero's "verified" link and the vendor note of the examples block; verify the rendered text names neither the query engine nor the data vendor
 
 ## 6. Integration check
 

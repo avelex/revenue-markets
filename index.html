@@ -45,7 +45,6 @@ header nav .trade:hover { background: var(--own); }
 .badge { display: inline-block; margin-top: 32px; padding: 4px 10px; border: 1px solid var(--rule); border-radius: 999px; background: var(--surface); font-size: .875rem; font-weight: 600; }
 .lead { font-size: 1.25rem; margin-bottom: 40px; }
 .value { font-size: clamp(2rem, 6vw, 3.5rem); font-weight: 700; line-height: 1.1; letter-spacing: -.02em; color: var(--own); white-space: nowrap; margin-bottom: 8px; }
-.value a { font-size: 1.0625rem; font-weight: 600; letter-spacing: 0; }
 .strip { display: grid; height: 72px; }  /* grid tracks stay proportional; flex with padding would not */
 .strip > span { background: #c9d0e3; border-right: 1px solid var(--ground); overflow: hidden; padding: 8px; font-size: .8125rem; font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .strip > span.narrow { padding: 0; font-size: 0; }
@@ -171,7 +170,7 @@ select:hover { border-color: var(--own); }
   <div class="wrap">
     <p class="label">Index examples</p>
     <h2>Revenue moved with the market in two cases</h2>
-    <p class="small muted">Revenue in these examples comes from DefiLlama's daily series for the registered protocols, prices from DefiLlama's coin prices. Each revenue value is the sum over the 14 days ending on that day, the window the index uses.</p>
+    <p class="small muted">Each revenue value is the sum over the 14 days ending on that day, the window the index uses.</p>
     <div id="cases" aria-live="polite"><p class="muted">Loading the examples.</p></div>
   </div>
 </section>
@@ -180,8 +179,7 @@ select:hover { border-color: var(--own); }
   <div class="wrap">
     <p class="label">Verify</p>
     <h2>You can check every revenue record down to the transaction</h2>
-    <p>Choose a sector, a protocol and a day. You get that protocol's revenue record for the day, with the public query that produced it and the transactions behind it.</p>
-    <p id="root" class="small muted"></p>
+    <p>Choose a sector, a protocol and a day. You get that protocol's revenue record for the day and the transactions behind it.</p>
     <div class="picks">
       <label>Sector <select id="s-sector" disabled></select></label>
       <label>Protocol <select id="s-protocol" disabled></select></label>
@@ -242,7 +240,6 @@ const fail = message => el("p", { className: "fail" }, message);
 const sum = list => list.reduce((a, b) => a + b, 0);
 const addDays = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
 const short = h => h.length > 12 ? `${h.slice(0, 4)}…${h.slice(-4)}` : h;
-const hash = h => el("span", { className: "hash", title: h }, short(h));
 // redraw on a width change only, so a chart is drawn once per layout
 const onWidth = (box, draw) => { let w = 0; new ResizeObserver(() => { if (box.clientWidth !== w) { w = box.clientWidth; draw(w); } }).observe(box); };
 
@@ -291,8 +288,7 @@ function lineChart({ W, H, days, series, zero = true, tick = v => v, marks = [],
 function hero(print) {
   const sectors = Object.entries(print.index).sort((a, b) => b[1] - a[1]);
   const before = sum(sectors.slice(0, sectors.findIndex(([s]) => s === HERO)).map(([, v]) => v)) / 1e4;
-  const value = el("div", { className: "value" }, `${HERO} ${pp(print.index[HERO])} `,
-    el("a", { href: "#verify" }, "verified"));
+  const value = el("div", { className: "value" }, `${HERO} ${pp(print.index[HERO])}`);
   value.style.marginLeft = `min(${before}%, calc(100% - 8em))`;
   const strip = el("div", { className: "strip", role: "img" }, ...sectors.map(([s, v]) =>
     el("span", { className: s === HERO ? "on" : v < 70000 ? "narrow" : "", title: `${s} ${pp(v)}` }, v < 70000 ? "" : s)));
@@ -449,26 +445,13 @@ function rowsOf(day) {
   return cache.get(day);
 }
 
-function records(print) {
-  const first = addDays(print.data_day, 1 - WINDOW);
-  $("root").replaceChildren(`Revenue records from ${first} to ${print.data_day} can be checked here. `,
-    `The daily index of ${print.data_day} commits to its ${int(print.rows)} revenue records with the Merkle root `, hash(print.root), ".");
-}
-
 async function drilldown(print, registry) {
   const [sSector, sProtocol, sDay] = ["s-sector", "s-protocol", "s-day"].map($);
-  const complete = new Set((await rowsOf(print.data_day)).filter(r => r.tx_list_complete).map(r => r.protocol));
   sSector.replaceChildren(...Object.keys(print.index).map(s => el("option", { selected: s === HERO }, s)));
   sDay.replaceChildren(...Array.from({ length: WINDOW }, (_, i) => el("option", {}, addDays(print.data_day, -i))));
-  const protocols = () => {
-    const list = registry.filter(p => p.sector === sSector.value)
-      .sort((a, b) => (Number(print.window_revenue[b.id]) || 0) - (Number(print.window_revenue[a.id]) || 0));
-    const group = (label, items) => items.length
-      ? [Object.assign(el("optgroup", {}, ...items.map(p => el("option", { value: p.id }, p.name))), { label })] : [];
-    sProtocol.replaceChildren(
-      ...group(`Complete transaction list on ${print.data_day}`, list.filter(p => complete.has(p.id))),
-      ...group(`Sampled transaction list on ${print.data_day}`, list.filter(p => !complete.has(p.id))));
-  };
+  const protocols = () => sProtocol.replaceChildren(...registry.filter(p => p.sector === sSector.value)
+    .sort((a, b) => (Number(print.window_revenue[b.id]) || 0) - (Number(print.window_revenue[a.id]) || 0))
+    .map(p => el("option", { value: p.id }, p.name)));
   const show = () => showRow(registry.find(p => p.id === sProtocol.value), sDay.value);
   sSector.onchange = () => { protocols(); show(); };
   sProtocol.onchange = sDay.onchange = show;
@@ -493,22 +476,10 @@ async function showRow(protocol, day) {
   if (mine !== turn) return;
   if (!row) return $("row").replaceChildren(el("p", {}, `No revenue record is published for ${protocol.name} on ${day}.`));
 
-  const rule = protocol.rules.find(r => r.sha256 === row.rule);
-  const query = (rule ?? protocol.rules.at(-1))?.query_id;
-  const listed = el("dd", {}, row.tx_list_complete ? "complete" : "sample");
   const facts = [];
   const add = (label, dd) => facts.push(el("dt", {}, label), dd instanceof Node ? dd : el("dd", {}, dd));
   add("Revenue", el("dd", { className: "big" }, row.missing ? "missing" : usd(row.revenue_usd)));
-  if (!row.missing) {
-    add("Transactions", int(row.tx_count));
-    add("Transaction list", listed);
-    add("Assets without a price", int(row.assets_without_price));
-  }
-  add("Rule hash", el("dd", {}, el("div", {}, row.rule ? hash(row.rule) : "none"), rule
-    ? el("div", {}, "Matches the registry: the record was produced by the registered rule.")
-    : el("div", { className: "fail" }, "Mismatch: this hash equals no rule recorded in the registry for this protocol.")));
-  if (query) add("Dune query", el("dd", {}, el("a", { href: `https://dune.com/queries/${query}`, target: "_blank", rel: "noopener" }, `dune.com/queries/${query}`),
-    rule ? "" : " (latest registered rule)"));
+  if (!row.missing) add("Transactions", int(row.tx_count));
   $("row").replaceChildren(el("dl", {}, ...facts));
   if (row.missing) return;
 
@@ -522,10 +493,6 @@ async function showRow(protocol, day) {
     return;
   }
   if (mine !== turn) return;
-  const entries = `${int(list.length)} ${list.length === 1 ? "entry" : "entries"}`;
-  const held = new Set(list.map(t => t[0])).size;
-  listed.textContent = row.tx_list_complete ? `complete, ${entries} listed`
-    : `sample: holds ${int(held)} of ${int(row.tx_count)} transactions, ${entries} listed`;
   const decimals = new Map(row.assets.map(a => [a.mint, a.decimals]));
   const body = el("tbody", {}, ...list.map(([sig, mint, raw]) => el("tr", {},
     el("td", {}, el("a", { className: "hash", href: `https://explorer.solana.com/tx/${encodeURIComponent(sig)}`, target: "_blank", rel: "noopener", title: sig }, short(sig))),
@@ -534,7 +501,6 @@ async function showRow(protocol, day) {
   const head = el("tr", {}, ...["Signature", "Asset", "Native amount"].map((t, i) => el("th", { scope: "col", className: i === 2 ? "num" : "" }, t)));
   $("txs").replaceChildren(
     el("h3", {}, "Transactions"),
-    el("p", { className: "small muted" }, `${entries}, one per transaction and asset. Source: `, el("a", { href: file }, file)),
     ...(list.length ? [el("div", { className: "list", tabIndex: 0, role: "region", ariaLabel: "Transaction list" }, el("table", {}, el("thead", {}, head), body))] : []));
 }
 
@@ -553,7 +519,7 @@ console.assert(short("3ezm2SWBEn76AF6MKii9rZGw1UigcXSEjG2yX8bxWFr19U4Yddoz3U1hWW
 const registryLoad = json("registry/protocols.json"), printLoad = json(`data/${DAY}/index.json`);
 registryLoad.catch(() => {});
 const lost = e => fail(`The daily index of ${DAY} could not be loaded (${e.message}).`);
-printLoad.then(p => { hero(p); records(p); }).catch(e => { $("print").replaceChildren(lost(e)); $("root").replaceChildren(lost(e)); });
+printLoad.then(hero).catch(e => $("print").replaceChildren(lost(e)));
 Promise.all([printLoad, registryLoad]).then(([p, r]) => { worked(p, r); board(p, r); })
   .catch(e => { for (const id of ["worked", "boardbody"]) $(id).replaceChildren(lost(e)); });
 json("data/examples.json").then(examples)
