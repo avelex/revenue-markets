@@ -1,9 +1,5 @@
 <h1>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/wordmark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="assets/wordmark-light.svg">
-    <img alt="REM" src="assets/wordmark-light.svg" height="28">
-  </picture>
+  <img alt="REM" src="assets/wordmark-badge.svg" height="36">
 </h1>
 
 REM indexes daily protocol revenue across major Solana sectors and turns each sector's share into a tradeable perpetual market — see the [one-pager](One-Pager.md) for full details.
