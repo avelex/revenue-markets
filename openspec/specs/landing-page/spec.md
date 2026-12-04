@@ -2,27 +2,31 @@
 
 ## Purpose
 
-The public page of the project and the first part of its demo, for hackathon judges and crypto traders. It shows that the revenue of major Solana protocols is a market signal that social noise is not: how the sector index is calculated, which sector is winning, two cases where revenue moved with the market, and the path from a sector index down to the transactions behind a revenue record.
+The public page of the project and the first part of its demo, for hackathon judges and crypto traders. It shows that the revenue of major Solana protocols is a market signal that social noise is not: how the sector index is calculated, which sector is winning, and the path from a sector index down to the transactions behind a revenue record.
 
 ## Requirements
 
 ### Requirement: Page structure
-The page SHALL be a single page with six blocks in this order: hero, how the index is calculated, markets, index examples, verify, final call to action. The header SHALL link to the markets, examples and verify blocks, to the public repository and to the trading page. The page SHALL link to the one-pager. The page SHALL NOT contain a waitlist, a form, a wallet connection or an order entry; those belong to the trading page.
+The page SHALL be a single page with five blocks in this order: hero, how the index is calculated, markets, verify, final call to action. The header SHALL link to the markets and verify blocks, to the public repository and to the trading page. The page SHALL link to the one-pager. The page SHALL NOT contain a waitlist, a form, a wallet connection or an order entry; those belong to the trading page.
 
 #### Scenario: Judge scrolls the page
 - **WHEN** a visitor scrolls from top to bottom
-- **THEN** the blocks appear in the order hero, how the index is calculated, markets, index examples, verify, final call to action
+- **THEN** the blocks appear in the order hero, how the index is calculated, markets, verify, final call to action
 
 #### Scenario: Visitor jumps from the header
-- **WHEN** a visitor activates "Markets", "Examples" or "Verify" in the header
+- **WHEN** a visitor activates "Markets" or "Verify" in the header
 - **THEN** the page moves to that block
 
 #### Scenario: Long form
 - **WHEN** a visitor wants the limitations, the landscape or the roadmap
 - **THEN** the page offers a link to the one-pager and does not list them itself
 
+#### Scenario: No examples link
+- **WHEN** the header, the mobile menu and the footer are searched for a link named "Examples"
+- **THEN** none is found
+
 ### Requirement: Hero shows the latest print
-The hero SHALL show a tagline that sets revenue against social noise, one sentence that says what the index counts and what a visitor can trade, the `APPS` index of the latest print in percentage points with two decimals, and the data day of that print. It SHALL offer two actions: a primary action that opens the trading page and a secondary action that goes to the verify block.
+The hero SHALL show a tagline that sets revenue against social noise, one sentence that says what a visitor can trade, the `APPS` index of the latest print in percentage points with two decimals, and the data day of that print. It SHALL offer one action, which opens the trading page.
 
 #### Scenario: Print for 2026-11-30
 - **WHEN** the latest print has data day 2026-11-30 and an `APPS` value of 313508
@@ -30,14 +34,14 @@ The hero SHALL show a tagline that sets revenue against social noise, one senten
 
 #### Scenario: Sentence of the hero
 - **WHEN** a visitor reads the sentence under the tagline
-- **THEN** it says the index counts the revenue of major Solana protocols and that a sector's share of it can be traded
+- **THEN** it says that sector revenue markets can be traded
 
 #### Scenario: Root leads to the drill-down
-- **WHEN** a visitor activates the secondary action of the hero
-- **THEN** the page moves to the verify block, and the hero shows no link or hash next to the index
+- **WHEN** a visitor looks at the hero
+- **THEN** the hero shows no link or hash next to the index, and the verify block is reached from the header
 
 #### Scenario: Primary action
-- **WHEN** a visitor activates the primary action of the hero
+- **WHEN** a visitor activates the action of the hero
 - **THEN** the trading page opens
 
 ### Requirement: Values come from the published files
@@ -104,11 +108,15 @@ The page SHALL read only files published in the public repository and SHALL link
 - **THEN** they contain no API key, no RPC endpoint and no request to a non-public service
 
 ### Requirement: Claims match the published state
-The page SHALL describe the perp market as live on devnet and SHALL name devnet in the primary action of the hero and of the final call to action. The page SHALL be published only when the devnet program and the trading page exist. It SHALL NOT state a trading volume, a user count or a mainnet deployment that does not exist. It SHALL describe its coverage as major Solana protocols and SHALL NOT say that it counts all Solana protocols.
+The page SHALL describe the perp market as live on devnet and SHALL name devnet in its text. The page SHALL be published only when the devnet program and the trading page exist. It SHALL NOT state a trading volume, a user count or a mainnet deployment that does not exist. It SHALL describe its coverage as major Solana protocols and SHALL NOT say that it counts all Solana protocols.
 
 #### Scenario: Invitation to trade
-- **WHEN** a visitor reads the primary action of the hero or of the final call to action
-- **THEN** its label names the market and devnet
+- **WHEN** a visitor reads the action of the hero or of the final call to action
+- **THEN** its label invites the visitor to trade and names no market or network that does not exist
+
+#### Scenario: Devnet is named
+- **WHEN** a visitor reads the markets block and the footer
+- **THEN** each says that the market runs on devnet
 
 #### Scenario: Trading page missing
 - **WHEN** the trading page does not exist
@@ -119,11 +127,11 @@ The page SHALL describe the perp market as live on devnet and SHALL name devnet 
 - **THEN** every such statement says "major Solana protocols" or gives the registered count, and none says "all"
 
 ### Requirement: Headings carry the pitch
-Every block after the hero SHALL have a heading that states a claim about the product, with a short label above it that names the block.
+Every block after the hero SHALL have a heading that states a claim about the product. A heading SHALL NOT claim more than its block shows.
 
 #### Scenario: Visitor reads only the headings
 - **WHEN** a visitor reads the headings from top to bottom without the body text
-- **THEN** the headings say that the index is a sector's share of revenue, which sector is winning, that revenue moved before or with the market in two cases, that the numbers can be checked, and what a visitor can trade
+- **THEN** the headings say that the index is a sector's share of revenue, which sector is winning, that the numbers can be checked, and what a visitor can trade
 
 ### Requirement: Reader-facing text uses plain terms
 Text shown to a visitor, including loading and error messages, SHALL say "daily index" where the system says "print" and "revenue record" where the system says "row". The words "print" and "provisional" SHALL NOT appear in text shown to a visitor. Text shown to a visitor SHALL NOT name the query engine or the data vendor behind the numbers.
@@ -147,12 +155,12 @@ Every link from the page to the one-pager SHALL open a rendered document, not a 
 - **WHEN** a visitor activates a one-pager link on the page
 - **THEN** the one-pager opens with its headings and tables rendered
 
-### Requirement: Hero carries a Built on Solana mark
-The hero SHALL show the words "Built on Solana" on the first screen of the page.
+### Requirement: Hero names Solana
+The hero SHALL say on the first screen of the page that the markets are on Solana.
 
 #### Scenario: First screen
 - **WHEN** a visitor opens the page without scrolling
-- **THEN** the words "Built on Solana" are visible in the hero
+- **THEN** the hero shows the word "Solana" in a line that says what the product is
 
 ### Requirement: Index calculation block
 The block SHALL explain the index with one diagram of four stages from left to right: transactions, protocols, sectors, index. The three transitions SHALL be labelled count, sum and share. The diagram SHALL highlight `APPS` among the protocols and sectors and SHALL end in the `APPS` index. It SHALL show one worked line for `APPS` with values read from the latest print.
@@ -195,56 +203,12 @@ The markets block SHALL include a chart of the sector indexes over the data days
 - **WHEN** a sector has no index on a data day
 - **THEN** the chart shows a gap for that day and not a zero
 
-### Requirement: Index examples block
-The block SHALL show two examples in this order: the launch example, then the predict and perps example. Each example SHALL have a heading that states its claim, the first and last day of its window, a revenue chart in US dollars, and at most two sentences that say what the move means.
-
-#### Scenario: Visitor reads the block
-- **WHEN** a visitor reads the index examples block
-- **THEN** the launch example comes first, and each example shows its window dates, a dollar revenue chart and at most two sentences
-
-### Requirement: Launch example
-The launch example SHALL show the 14-day revenue of `LAUNCH` in US dollars over its window above a chart of BTC and SOL prices over the same days on a shared time axis. Its text SHALL give the change of `LAUNCH` revenue and the change of the SOL price between the first and last day of the window, both computed from the example data, and SHALL call the fall a bear-market signal only when both changes are negative.
-
-#### Scenario: Revenue and price both fell
-- **WHEN** `LAUNCH` revenue fell 30% and SOL fell 20% over the window
-- **THEN** the example states both changes and reads the revenue fall as a bear-market signal
-
-#### Scenario: Price did not fall
-- **WHEN** `LAUNCH` revenue fell and the SOL price rose over the window
-- **THEN** the example states both changes and does not call the fall a bear-market signal
-
-### Requirement: Predict and perps example
-The predict and perps example SHALL show the 14-day revenue of `PREDICT` and of `PERPS` in US dollars over its window, and SHALL mark on the time axis the start day of each of the two Solana hackathons on these themes, with a link to each hackathon page. Its text SHALL say that revenue in both sectors rose in the same months and SHALL NOT say that the hackathons caused the rise.
-
-#### Scenario: Hackathon marks
-- **WHEN** both hackathon start days lie inside the window
-- **THEN** the chart shows two marks, each labelled with the hackathon name and linked to its page
-
-#### Scenario: Hackathon outside the window
-- **WHEN** a hackathon start day lies outside the window
-- **THEN** the chart shows no mark for it and the text still links to its page
-
-### Requirement: Example data is a published frozen file
-The values of both examples SHALL be read from one file published in the repository that holds the daily sector revenue, the daily BTC and SOL prices and the hackathon days. The page SHALL NOT fetch example values from another service. When the file cannot be loaded, the block SHALL say so and SHALL show no chart.
-
-#### Scenario: Example file unavailable
-- **WHEN** the example file cannot be loaded
-- **THEN** the index examples block states that the examples could not be loaded and shows no chart and no figures
-
-#### Scenario: New daily index
-- **WHEN** the page is pointed at a later data day
-- **THEN** the examples show the same values as before
-
-### Requirement: Traceability claim names its days
+### Requirement: Verify block offers only published days
 Wherever the page says that values trace down to transactions, it SHALL limit the statement to the daily index or name the days covered. The verify block SHALL offer only days for which revenue records are published.
 
 #### Scenario: Verify block for the index of 2026-11-30
 - **WHEN** revenue records are published for 2026-11-17 to 2026-11-30
 - **THEN** the day choice of the verify block offers 2026-11-17 to 2026-11-30 and no other day
-
-#### Scenario: Example charts
-- **WHEN** a visitor reads the index examples block
-- **THEN** it does not say that its values trace down to transactions
 
 ### Requirement: Perp explanation is one line
 The final call to action SHALL state in one sentence that the index is the measured fact and the perp price is the bet on it, and SHALL offer the action that opens the trading page. The page SHALL NOT show a worked trade, a margin figure or a liquidation case.
@@ -263,3 +227,33 @@ Every transaction signature and asset address that the page shows SHALL appear a
 #### Scenario: Revenue record
 - **WHEN** a visitor opens a revenue record in the verify block
 - **THEN** the page shows no rule hash and no Merkle root
+
+### Requirement: One name for the index unit
+Text shown to a visitor SHALL write the unit of an index value as "pp" wherever it gives a unit.
+
+#### Scenario: Unit in the markets heading
+- **WHEN** the markets heading gives the index of the leading sector
+- **THEN** the value is followed by "pp"
+
+#### Scenario: Unit across the page
+- **WHEN** the page text is searched for "points" next to an index value
+- **THEN** none is found
+
+### Requirement: Motion can be paused
+Motion that starts by itself and lasts longer than five seconds SHALL have a visible control next to it that pauses and resumes it. The control SHALL be reachable by keyboard and SHALL say which of the two it will do. When the visitor's system asks for reduced motion, that motion SHALL NOT run and the control SHALL NOT be shown.
+
+#### Scenario: Visitor pauses the diagram
+- **WHEN** a visitor activates the pause control of the calculation diagram
+- **THEN** the dots and pulses of the diagram stop where they are and the control offers to play them
+
+#### Scenario: Visitor resumes the diagram
+- **WHEN** a visitor activates the control of a paused diagram
+- **THEN** the motion continues and the control offers to pause it
+
+#### Scenario: Keyboard
+- **WHEN** a visitor moves through the page with the Tab key
+- **THEN** the control receives focus and the Enter and Space keys activate it
+
+#### Scenario: Reduced motion
+- **WHEN** the visitor's system asks for reduced motion
+- **THEN** the diagram does not move and no pause control is shown
