@@ -1,0 +1,170 @@
+import { useEffect, useRef, useState } from "react";
+import { SectorIcon } from "../components/SectorIcon";
+import { compact } from "../lib/format";
+import { fundingRateOf, openInterestUsd, poolPriceOf } from "./engine";
+import { MARKET_CONFIGS } from "./markets";
+import type { MarketState, SectorId } from "./types";
+
+type Props = {
+  activeId: SectorId;
+  markets: Record<SectorId, MarketState>;
+  onSelect: (id: SectorId) => void;
+};
+
+function signedPp(delta: number) {
+  const sign = delta >= 0 ? "+" : "−";
+  return `${sign}${Math.abs(delta).toFixed(2)} pp`;
+}
+
+function signedPct(ratio: number) {
+  const sign = ratio >= 0 ? "+" : "−";
+  return `${sign}${Math.abs(ratio * 100).toFixed(2)}%`;
+}
+
+export function MarketTicker({ activeId, markets, onSelect }: Props) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const market = markets[activeId];
+  const pool = poolPriceOf(market);
+  const basis = pool - market.dailyIndex;
+  const basisPct = market.dailyIndex > 0 ? basis / market.dailyIndex : 0;
+  const idxChange = market.prevDailyIndex > 0 ? (market.dailyIndex - market.prevDailyIndex) / market.prevDailyIndex : 0;
+  const funding = fundingRateOf(market);
+  const oi = openInterestUsd(market);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    const onClick = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onClick);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onClick);
+    };
+  }, [open]);
+
+  const choose = (id: SectorId) => {
+    onSelect(id);
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  return (
+    <section className="tr-ticker" aria-label="Selected market summary">
+      <div className="tr-ticker-picker" ref={wrapRef}>
+        <button
+          ref={triggerRef}
+          type="button"
+          className="tr-market-btn"
+          aria-expanded={open}
+          aria-haspopup="listbox"
+          aria-controls="tr-market-listbox"
+          onClick={() => setOpen(v => !v)}
+        >
+          <span className="tr-market-btn-main">
+            <SectorIcon sector={market.config.id} />
+            <span className="tr-market-sym mono">{`${market.config.id}-PERP`}</span>
+            <span className="tr-lev-tag mono">{`${market.config.maxLeverage}x`}</span>
+          </span>
+          <span className="tr-market-sub">{market.config.name}</span>
+          <span className="tr-caret" aria-hidden="true">{open ? "▲" : "▼"}</span>
+        </button>
+
+        {open && (
+          <div className="tr-market-menu" id="tr-market-listbox" role="listbox" aria-label="Perpetual markets">
+            <div className="tr-market-menu-head mono">
+              <span>Market</span>
+              <span className="num">Pool</span>
+              <span className="num">Daily Index</span>
+              <span className="num">Max Lev</span>
+            </div>
+            {MARKET_CONFIGS.map(cfg => {
+              const m = markets[cfg.id];
+              const p = poolPriceOf(m);
+              const selected = cfg.id === activeId;
+              return (
+                <button
+                  key={cfg.id}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  className={`tr-market-opt${selected ? " active" : ""}`}
+                  onClick={() => choose(cfg.id)}
+                >
+                  <span className="tr-market-opt-name">
+                    <SectorIcon sector={cfg.id} />
+                    <span>
+                      <strong className="mono">{cfg.id}</strong>
+                      <small>{cfg.name}</small>
+                    </span>
+                  </span>
+                  <span className="mono num">{`${p.toFixed(2)} pp`}</span>
+                  <span className="mono num muted">{`${m.dailyIndex.toFixed(2)} pp`}</span>
+                  <span className="mono num tr-opt-lev">{`${cfg.maxLeverage}x`}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="tr-ticker-price">
+        <span className="tr-ticker-label mono">Pool price</span>
+        <strong className="tr-price-main mono">{`${pool.toFixed(2)} pp`}</strong>
+        <span className={`tr-basis mono ${basis >= 0 ? "is-long" : "is-short"}`}>
+          {`${signedPp(basis)} (${signedPct(basisPct)})`}
+        </span>
+      </div>
+
+      <dl className="tr-ticker-stats">
+        <div>
+          <dt>Daily index</dt>
+          <dd className="mono">
+            <span>{`${market.dailyIndex.toFixed(2)} pp`}</span>
+            <small className={idxChange >= 0 ? "is-long" : "is-short"}>{signedPct(idxChange)}</small>
+          </dd>
+        </div>
+        <div>
+          <dt>Est. daily funding</dt>
+          <dd className="mono">
+            <span className={funding >= 0 ? "is-long" : "is-short"}>{signedPct(funding)}</span>
+            <small className="muted">{funding >= 0 ? "Longs pay · 00:00 UTC" : "Shorts pay · 00:00 UTC"}</small>
+          </dd>
+        </div>
+        <div>
+          <dt>Open interest</dt>
+          <dd className="mono">
+            <span>{compact(oi.totalUsd)}</span>
+            <small className="muted">{`Cap ${compact(market.config.oiCapUsd)}`}</small>
+          </dd>
+        </div>
+        <div>
+          <dt>Insurance fund</dt>
+          <dd className="mono">
+            <span>{compact(market.insuranceFundUsd)}</span>
+            <small className="muted">Isolated pool</small>
+          </dd>
+        </div>
+        <div>
+          <dt>Data day</dt>
+          <dd className="mono">
+            <span>{market.dataDay}</span>
+            <small className="muted">14d window</small>
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
