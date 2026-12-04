@@ -161,7 +161,7 @@ function Worked({ print, registry }: { print: Print; registry: Protocol[] }) {
   return (
     <>
       <p className="worked">{`${HERO}: ${millions(mine)} ÷ ${millions(total)} = ${(100 * mine / total).toFixed(2)}`}</p>
-      <p className="worked-note">{`Every $1M that shifts into ${HERO} moves the index roughly +${perMillion} points. Measured over ${WINDOW} days to ${print.data_day}, with zero token emissions or unlock noise.`}</p>
+      <p className="worked-note">{`Every $1M that shifts into ${HERO} moves the index roughly +${perMillion} pp. Measured over ${WINDOW} days to ${print.data_day}, with zero token emissions or unlock noise.`}</p>
     </>
   );
 }
@@ -184,6 +184,7 @@ export function Calc({ data }: { data: Loaded<Board> }) {
   const flowRef = useRef<HTMLDivElement>(null);
   const width = useWidth(flowRef);
   const txLabel = useTxLabel(data.status === "ready" ? data.data[0] : undefined);
+  const [paused, setPaused] = useState(false);
   const lost = data.status === "error" && <Fail message={`The daily index of ${DAY} could not be loaded (${data.message}).`} />;
   return (
     <section id="calc" className="surface">
@@ -192,11 +193,16 @@ export function Calc({ data }: { data: Loaded<Board> }) {
           <h2>An index is one sector's share of revenue</h2>
         </div>
         <div className="filter-canvas">
-          <div className="diagram" id="flow" ref={flowRef}>
+          <div className={`diagram${paused ? " paused" : ""}`} id="flow" ref={flowRef}>
             {data.status === "loading" && <span className="skel" style={{ height: 240, width: "100%" }}></span>}
             {lost}
             {data.status === "ready" && width > 0 && <Flow print={data.data[0]} registry={data.data[1]} width={width} txLabel={txLabel} />}
           </div>
+          {data.status === "ready" && (
+            <button type="button" className="motion-toggle" onClick={() => setPaused(!paused)}>
+              {paused ? "Play animation" : "Pause animation"}
+            </button>
+          )}
         </div>
         <div id="worked" className="worked-bar">
           {data.status === "loading" && <p className="muted" style={{ margin: 0 }}>Loading the daily index.</p>}

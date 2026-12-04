@@ -16,16 +16,6 @@ export type Row = {
   assets: { mint: string; decimals: number }[];
 };
 export type Tx = [sig: string, mint: string, raw: string];
-type Series = Record<string, number>;
-export type Examples = {
-  launch: { from: string; to: string; revenue: { LAUNCH: Series }; price: { SOL: Series; BTC: Series } };
-  trend: {
-    from: string;
-    to: string;
-    revenue: { PREDICT: Series; PERPS: Series };
-    events: { name: string; day: string; url: string }[];
-  };
-};
 
 export type Loaded<T> = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; data: T };
 

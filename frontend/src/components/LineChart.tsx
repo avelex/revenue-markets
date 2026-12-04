@@ -1,7 +1,6 @@
 import { useLayoutEffect, useState, type ReactNode, type RefObject, type SVGProps } from "react";
 
 export type Series = { values: (number | null)[]; color: string; width?: number; dash?: string };
-export type Mark = { day: string; name?: string; url?: string };
 export type ChartOptions = {
   W: number;
   H: number;
@@ -9,7 +8,6 @@ export type ChartOptions = {
   series: Series[];
   zero?: boolean;
   tick?: (v: number, step: number) => string | number;
-  marks?: Mark[];
   R?: number;
   label: string;
 };
@@ -53,14 +51,13 @@ export function lineChart(o: ChartOptions) {
 type Props = { chart: Chart; children?: ReactNode } & Omit<SVGProps<SVGSVGElement>, "children">;
 
 export function LineChart({ chart, children, ...rest }: Props) {
-  const { o, x, y, L, R, T, B, W, H, lo, hi, step } = chart;
-  const { days, series, tick = (v: number) => v, marks = [], label } = o;
+  const { o, x, y, L, R, W, H, lo, hi, step } = chart;
+  const { days, series, tick = (v: number) => v, label } = o;
   const grid: number[] = [];
   for (let v = lo; v <= hi + step / 1e6; v += step) grid.push(v);
   const firsts = days.flatMap((d, i) => (d.endsWith("-01") ? [i] : []));
   const every = Math.max(1, Math.ceil(firsts.length * 68 / (W - L - R)));
   const months = firsts.filter((_, k) => k % every === 0);
-  const marked = marks.map(m => [days.indexOf(m.day), m] as const).filter(([i]) => i >= 0);
   return (
     <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} {...rest}>
       {grid.map(v => (
@@ -73,16 +70,6 @@ export function LineChart({ chart, children, ...rest }: Props) {
         <text key={i} x={x(i)} y={H - 8} textAnchor="middle">
           {new Date(days[i]).toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" })}
         </text>
-      ))}
-      {marked.map(([i, m]) => (
-        <g key={m.day}>
-          <line x1={x(i)} x2={x(i)} y1={T - 8} y2={H - B} stroke="var(--ink)" strokeDasharray="3 3" strokeOpacity={0.65} />
-          {m.name && (
-            <a href={m.url} target="_blank" rel="noopener">
-              <text x={x(i) + (x(i) > W / 2 ? -6 : 6)} y={T - 6} textAnchor={x(i) > W / 2 ? "end" : "start"}>{m.name}</text>
-            </a>
-          )}
-        </g>
       ))}
       {series.map((s, k) => (
         <path key={k} d={path(s.values, x, y)} fill="none" stroke={s.color} strokeWidth={s.width ?? 2.25}

@@ -33,5 +33,5 @@ export function Page({ title, text }: { title: string; text: string }) {
 }
 
 export default function Trade() {
-  return <Page title="Trading is not open yet" text="The sector revenue markets are not open for trading yet. Until they open, you can follow the indexes on the landing page." />;
+  return <Page title="The trading page is not open yet" text="Until it opens, you can follow the sector indexes on the landing page." />;
 }

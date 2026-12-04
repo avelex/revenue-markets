@@ -19,7 +19,6 @@ export function Footer({ inert, children }: { inert?: boolean; children?: ReactN
                 <p>Page</p>
                 <ul>
                   <li><a href="#markets">Markets</a></li>
-                  <li><a href="#examples">Examples</a></li>
                   <li><a href="#verify">Verify</a></li>
                   <li><Link to="/trade">Start Trading</Link></li>
                 </ul>

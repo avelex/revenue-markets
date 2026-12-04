@@ -23,7 +23,7 @@
   --accent-ink: #111112;
   --accent-surface: #211513;
 
-  --series-muted: #38383e;
+  --series-muted: #66666d;
   --fail: #f87171;
 
   --radius: 2px;
@@ -260,7 +260,8 @@ header nav a {
 header nav a[aria-current] { color: var(--ink); text-decoration: underline; }
 @media (hover: hover) { header nav a:hover { color: var(--ink); } }
 
-.nav-toggle {
+.nav-toggle,
+.motion-toggle {
   display: none;
   appearance: none;
   min-width: 44px;
@@ -275,8 +276,8 @@ header nav a[aria-current] { color: var(--ink); text-decoration: underline; }
   transition: border-color 0.16s ease, transform 0.12s ease;
 }
 
-@media (hover: hover) { .nav-toggle:hover { border-color: var(--accent); } }
-.nav-toggle:active { transform: scale(0.98); }
+@media (hover: hover) { .nav-toggle:hover, .motion-toggle:hover { border-color: var(--accent); } }
+.nav-toggle:active, .motion-toggle:active { transform: scale(0.98); }
 
 .mobile-drawer {
   position: fixed;
@@ -630,6 +631,15 @@ header nav a[aria-current] { color: var(--ink); text-decoration: underline; }
   width: 100%;
 }
 
+.diagram.paused .diff-dot,
+.diagram.paused .flow-pulse { animation-play-state: paused; }
+
+.motion-toggle {
+  display: flex;
+  align-items: center;
+  margin: 12px 0 0 auto;
+}
+
 .diagram svg {
   display: block;
   width: 100%;
@@ -843,138 +853,6 @@ header nav a[aria-current] { color: var(--ink); text-decoration: underline; }
   font-size: 0.8125rem;
   font-weight: 500;
 }
-
-/* ==========================================================================
-   BLOCK 4: TWO MOVES IN THE TAPE (2-Screen Editorial Case Rows)
-   ========================================================================== */
-#examples {
-  min-height: 200svh;
-  display: flex;
-  flex-direction: column;
-}
-
-#examples > .wrap {
-  flex: 1;
-  display: grid;
-  grid-template-rows: auto 1fr;
-  min-height: 0;
-}
-
-#cases {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.case-list {
-  flex: 1;
-  display: grid;
-  grid-template-rows: 1fr minmax(calc(100svh - var(--padb)), auto);
-}
-
-.case-row {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  column-gap: 24px;
-  row-gap: 24px;
-  align-items: start;
-  padding-top: 24px;
-}
-
-.case-row:nth-child(2) {
-  padding-top: var(--padt);
-}
-
-.case-copy {
-  grid-column: span 6;
-}
-
-.case-charts {
-  grid-column: 7 / -1;
-}
-
-.case-dates {
-  font-family: var(--mono);
-  font-size: 0.8125rem;
-  color: var(--muted);
-  margin: 0 0 14px;
-}
-
-.case-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 28px;
-  padding: 6px 0;
-  margin: 0 0 18px;
-}
-
-.case-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.case-stat-k {
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-
-.case-stat-v {
-  font-family: var(--mono);
-  font-size: 1.375rem;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.case-stat-v.signal {
-  color: var(--accent-bright);
-}
-
-.case-charts h4 {
-  display: block;
-  margin: 0 0 8px;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 0.8125rem;
-  line-height: 1.45;
-}
-
-.case-charts h4 .sector-icon {
-  display: inline-block;
-  width: 14px;
-  height: 14px;
-  margin-right: 6px;
-  color: var(--accent);
-}
-
-.case-charts h4:not(:first-of-type) {
-  margin-top: 28px;
-}
-
-.case-readout {
-  min-height: 1.5em;
-  margin: 0 0 14px;
-  padding: 8px 12px;
-  background: var(--ground);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  font-family: var(--mono);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--ink);
-  max-width: none;
-}
-
-.case-verdict {
-  margin: 0 0 16px;
-  font-family: var(--mono);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--accent-bright);
-}
-
-.swatch { font-weight: 600; }
 
 /* ==========================================================================
    BLOCK 5: THE AUDIT RECEIPT (Monospace Ledger Workbench)
@@ -1303,6 +1181,7 @@ footer.closing > .wrap {
   #hero h1 .line-noise { text-shadow: none; }
   .hero-bg img, .diff-dot, .flow-pulse { animation: none; }
   .btn-primary, .nav-cta, .nav-toggle { transition: none; }
+  .motion-toggle { display: none; }
 }
 
 /* ==========================================================================
@@ -1331,11 +1210,6 @@ footer.closing > .wrap {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .sector-cell, .sector-total { padding: 10px 12px; }
-  .case-row {
-    grid-template-columns: 1fr;
-    row-gap: 16px;
-  }
-  .case-copy, .case-charts { grid-column: 1 / -1; }
   .receipt-body {
     grid-template-columns: 1fr;
     row-gap: 16px;
@@ -1397,20 +1271,6 @@ footer.closing > .wrap {
   .sector-name { font-size: 0.8125rem; }
   .sector-pp { font-size: 0.9375rem; }
   .sector-proto { font-size: 0.75rem; }
-
-  #examples { height: auto; min-height: 200svh; padding-bottom: 44px; }
-  #examples .section-head { margin-bottom: 8px; }
-  #examples .case-list { grid-template-rows: auto auto; row-gap: 14px; }
-  .case-row { padding-top: 6px; row-gap: 8px; }
-  .case-row:nth-child(2) { padding-top: 8px; }
-  .case-dates { margin-bottom: 6px; }
-  .case-verdict { margin-bottom: 8px; font-size: 0.8125rem; }
-  .case-stats { gap: 18px; padding: 4px 0; margin-bottom: 10px; }
-  .case-stat-v { font-size: 1.125rem; }
-  .case-copy p.muted { font-size: 1rem; margin-bottom: 0; }
-  .case-readout { margin-bottom: 8px; padding: 6px 10px; font-size: 0.75rem; }
-  .case-charts h4 { font-size: 0.75rem; margin-bottom: 4px; }
-  .case-charts h4:not(:first-of-type) { margin-top: 14px; }
 
   #verify { height: auto; min-height: 100svh; }
   #verify .section-head { margin-bottom: 18px; }
