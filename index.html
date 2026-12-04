@@ -55,10 +55,8 @@ header nav .trade:hover { background: var(--own); }
 .actions a:first-child { background: var(--ink); color: #fff; }
 .actions a:hover { background: var(--own); border-color: var(--own); color: #fff; }
 
-.cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; margin: 32px 0; padding: 0; list-style-position: inside; }
-.cols li::marker { font-weight: 700; }
-.cols h3 { display: inline; }
-.cols p { margin: 8px 0 0; }
+.diagram { overflow-x: auto; margin: 32px 0; }
+.diagram svg { display: block; width: 100%; min-width: 720px; }
 .worked { font-size: 1.375rem; font-weight: 600; max-width: none; }
 
 table { border-collapse: collapse; width: 100%; }
@@ -102,7 +100,7 @@ select:hover { border-color: var(--own); }
 @media (max-width: 720px) {
   section { padding: 56px 0; }
   .wrap { padding: 0 16px; }
-  .cols, .picks { grid-template-columns: 1fr; gap: 16px; }
+  .picks { grid-template-columns: 1fr; gap: 16px; }
   .row dl { grid-template-columns: 1fr; }
   .row dd { border-top: 0; padding-top: 0; }
   .row dt { padding-bottom: 0; }
@@ -148,11 +146,7 @@ select:hover { border-color: var(--own); }
   <div class="wrap">
     <p class="label">How the index is calculated</p>
     <h2>An index is one sector's share of revenue</h2>
-    <ol class="cols">
-      <li><h3>Count</h3><p>A public rule counts each protocol's revenue per day from its transactions.</p></li>
-      <li><h3>Sum</h3><p>Revenue is summed per sector over the last 14 days.</p></li>
-      <li><h3>Share</h3><p>The index is the sector's share of the total, in percentage points.</p></li>
-    </ol>
+    <div class="diagram" id="flow"></div>
     <div id="worked" aria-live="polite"><p class="muted">Loading the daily index.</p></div>
   </div>
 </section>
@@ -305,6 +299,58 @@ function revenueBySector(print, registry) {
     (out[p.sector] ??= []).push({ name: p.name, revenue: Number(print.window_revenue[p.id]) });
   }
   return out;
+}
+
+// Fan-in diagram: transactions, protocols, sectors, index. Geometry sits on a 1032 x 264 canvas.
+function flow(print, registry) {
+  const INK = "#141a3c", MUTED = "#565e7d", OWN = "#2340d9", PAPER = "#fff";
+  const MONO = "ui-monospace, Menlo, Consolas, monospace";
+  const t = (x, y, s, a = {}) => svg("text", { x, y, fill: MUTED, "font-size": 12, "text-anchor": "middle", ...a }, s);
+  const head = (id, c) => svg("marker", { id, markerWidth: 8, markerHeight: 6, refX: 7, refY: 3, orient: "auto" }, svg("polygon", { points: "0 0, 8 3, 0 6", fill: c }));
+  const arrow = (x1, x2, y, label, c = MUTED) => [
+    svg("line", { x1, y1: y, x2: x2 - 2, y2: y, stroke: c, "stroke-width": 1.5, "marker-end": `url(#flow-arrow${c === OWN ? "-own" : ""})` }),
+    svg("rect", { x: (x1 + x2) / 2 - 24, y: y - 24, width: 48, height: 16, rx: 2, fill: PAPER }),
+    t((x1 + x2) / 2, y - 12, label, { fill: c, "font-family": MONO, "font-size": 11, "font-weight": 600, "letter-spacing": "0.06em" })];
+  const caption = (cx, a, b) => [t(cx, 244, a, { fill: INK, "font-size": 13, "font-weight": 600 }), t(cx, 260, b)];
+
+  const sectors = Object.entries(print.index).sort((a, b) => b[1] - a[1]);
+  const order = sectors.map(([s]) => s);
+  const protocols = registry.filter(p => p.id in print.window_revenue).sort((a, b) => order.indexOf(a.sector) - order.indexOf(b.sector));
+  const total = sum(protocols.map(p => Number(print.window_revenue[p.id])));
+
+  const dots = svg("g", { fill: INK, "fill-opacity": .45 });
+  for (let j = 0; j < 22; j++) for (let i = 0; i < 27; i++) dots.append(svg("circle", { cx: 18 + 8 * i, cy: 58 + 8 * j, r: 1.6 }));
+  const squares = protocols.map((p, i) => svg("rect", { x: 300 + 20 * (i % 8), y: 61 + 20 * Math.floor(i / 8), width: 14, height: 14, rx: 2,
+    fill: p.sector === HERO ? OWN : INK, "fill-opacity": p.sector === HERO ? .85 : .22 }, svg("title", {}, `${p.name}, ${p.sector}`)));
+  let y = 56, heroY = 140;
+  const stack = sectors.flatMap(([s, v]) => {
+    const h = 168 * v / 1e6, top = y, mine = s === HERO;
+    y += h;
+    if (mine) heroY = Math.min(180, Math.max(100, top + h / 2));
+    return [svg("rect", { x: 580, y: top, width: 120, height: Math.max(h - 1, .6), fill: mine ? OWN : INK, "fill-opacity": mine ? .85 : .16 }, svg("title", {}, `${s} ${pp(v)}`)),
+      ...(h >= 15 ? [t(640, top + h / 2 + 4, s, { fill: mine ? PAPER : INK, "font-family": MONO, "font-size": 11, "font-weight": 600 })] : [])];
+  });
+  const txs = t(126, 244, "Transactions", { fill: INK, "font-size": 13, "font-weight": 600 });
+
+  $("flow").replaceChildren(svg("svg", { viewBox: "0 0 1032 264", role: "img", "aria-labelledby": "flow-title flow-desc" },
+    svg("title", { id: "flow-title" }, "Many payments become one index"),
+    svg("desc", { id: "flow-desc" }, `A public rule counts each protocol's revenue per day from its Solana transactions. Revenue of ${protocols.length} protocols is summed into ${sectors.length} sectors over ${WINDOW} days. Each sector's share of the total is its index; ${HERO} is ${pp(print.index[HERO])}.`),
+    svg("defs", {}, head("flow-arrow", MUTED), head("flow-arrow-own", OWN)),
+    ...[[126, "Transactions"], [378, "Protocols"], [640, "Sectors"], [906, "Index"]].map(([cx, s]) => t(cx, 32, s, { "font-weight": 600 })),
+    ...arrow(236, 296, 140, "COUNT"), ...arrow(460, 580, 140, "SUM"), ...arrow(700, 808, heroY, "SHARE", OWN),
+    dots, ...squares, ...stack,
+    svg("rect", { x: 808, y: heroY - 44, width: 196, height: 88, rx: 6, fill: "rgba(35,64,217,.08)", stroke: OWN }),
+    t(906, heroY - 4, `${HERO} ${pp(print.index[HERO])}`, { fill: OWN, "font-size": 22, "font-weight": 700 }),
+    t(906, heroY + 20, "its share of the total", { "font-size": 13 }),
+    txs, t(126, 260, `in ${WINDOW} days`),
+    ...caption(378, `${protocols.length} protocols`, `${int(print.rows)} revenue records`),
+    ...caption(640, `${sectors.length} sectors`, `${millions(total)} in ${WINDOW} days`),
+    ...caption(906, "one number per sector", "published once a day")));
+
+  // ponytail: the transaction total costs all 14 record files (2.4 MB); publish it in index.json if that weighs on the page
+  Promise.all(Array.from({ length: WINDOW }, (_, i) => rowsOf(addDays(print.data_day, -i))))
+    .then(days => { txs.textContent = `${(sum(days.flat().map(r => r.tx_count ?? 0)) / 1e6).toFixed(1)}M transactions`; })
+    .catch(() => {});      // without the files the column keeps its plain label
 }
 
 function worked(print, registry) {
@@ -520,8 +566,8 @@ const registryLoad = json("registry/protocols.json"), printLoad = json(`data/${D
 registryLoad.catch(() => {});
 const lost = e => fail(`The daily index of ${DAY} could not be loaded (${e.message}).`);
 printLoad.then(hero).catch(e => $("print").replaceChildren(lost(e)));
-Promise.all([printLoad, registryLoad]).then(([p, r]) => { worked(p, r); board(p, r); })
-  .catch(e => { for (const id of ["worked", "boardbody"]) $(id).replaceChildren(lost(e)); });
+Promise.all([printLoad, registryLoad]).then(([p, r]) => { flow(p, r); worked(p, r); board(p, r); })
+  .catch(e => { for (const id of ["flow", "worked", "boardbody"]) $(id).replaceChildren(lost(e)); });
 json("data/examples.json").then(examples)
   .catch(e => $("cases").replaceChildren(fail(`The examples could not be loaded (${e.message}).`)));
 // the rows are fetched when the drill-down first comes near the screen

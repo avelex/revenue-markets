@@ -155,7 +155,7 @@ The hero SHALL show the words "Built on Solana" on the first screen of the page.
 - **THEN** the words "Built on Solana" are visible in the hero
 
 ### Requirement: Index calculation block
-The block SHALL explain the index in three steps: a public rule counts each protocol's revenue per day from its transactions; revenue is summed per sector over 14 days; the index is the sector's share of the total in percentage points. It SHALL show one worked line for `APPS` with values read from the latest print.
+The block SHALL explain the index with one diagram of four stages from left to right: transactions, protocols, sectors, index. The three transitions SHALL be labelled count, sum and share. The diagram SHALL highlight `APPS` among the protocols and sectors and SHALL end in the `APPS` index. It SHALL show one worked line for `APPS` with values read from the latest print.
 
 #### Scenario: Worked line for 2026-11-30
 - **WHEN** the `APPS` window revenue is 31.35% of a $32.6M total
@@ -163,7 +163,26 @@ The block SHALL explain the index in three steps: a public rule counts each prot
 
 #### Scenario: Three steps
 - **WHEN** a visitor reads the block
-- **THEN** it holds exactly three steps and no formula beyond the worked line
+- **THEN** the diagram holds exactly three labelled transitions, count, sum and share, and the block holds no formula beyond the worked line
+
+#### Scenario: Stages for 2026-11-30
+- **WHEN** the latest print holds 826 revenue records of 59 protocols in eleven sectors with $32.6M of window revenue
+- **THEN** the diagram shows 59 protocol marks with 826 revenue records, eleven sectors sized by their index with $32.6M, and `APPS 31.35`
+
+#### Scenario: Step text for a screen reader
+- **WHEN** the diagram is read by a screen reader
+- **THEN** its description says that a public rule counts each protocol's revenue per day from its transactions, that revenue is summed per sector over 14 days, and that the index is the sector's share of the total
+
+### Requirement: Transaction total in the calculation diagram
+The diagram SHALL state the number of transactions behind the 14 days of the window, summed from the published revenue records. The diagram SHALL be shown before that number is known. When the revenue records cannot be loaded, the transactions stage SHALL show its label without a number.
+
+#### Scenario: Records loaded
+- **WHEN** the revenue records of the 14 days hold 193,742,267 transactions
+- **THEN** the transactions stage shows 193.7M transactions in 14 days
+
+#### Scenario: Records unavailable
+- **WHEN** a revenue record file of the window cannot be loaded
+- **THEN** the diagram still shows protocols, sectors and the index, and the transactions stage shows no number
 
 ### Requirement: One-year chart
 The markets block SHALL include a chart of the sector indexes over the data days of the print's history, drawn as one continuous series per sector without a mark that separates sources.
