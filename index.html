@@ -1091,27 +1091,68 @@ table {
 
 .site-footer {
   border-top: 1px solid var(--rule);
-  padding: 28px 0;
+  padding: 56px 0 28px;
   background: var(--ground);
-}
-
-.footer-inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px 28px;
   font-size: 0.9375rem;
 }
 
-.links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 28px;
-  margin: 0;
+.footer-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 44px;
 }
 
-.links a { padding: 10px 0; }
+.footer-about p {
+  margin: 12px 0 0;
+  max-width: 38ch;
+  color: var(--muted);
+}
+
+.footer-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+}
+
+.footer-cols h2 {
+  margin: 0 0 6px;
+  font: 600 0.8125rem var(--mono);
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.footer-cols ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.footer-cols a {
+  display: inline-block;
+  padding: 10px 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.footer-cols a:hover { color: var(--accent); }
+
+.footer-legal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 28px;
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid var(--rule);
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.footer-legal p { margin: 0; max-width: none; }
+
+@media (max-width: 768px) {
+  .footer-inner { grid-template-columns: 1fr; gap: 28px; }
+}
 
 /* Loading skeletons (shape-matched, reduced-motion safe) */
 .skel {
@@ -1362,12 +1403,36 @@ table {
 </main>
 
 <footer class="site-footer">
-  <div class="wrap footer-inner">
-    <strong data-name></strong>
-    <p class="links">
-      <a href="https://github.com/avelex/revenue-markets/blob/main/One-Pager.md">One-pager: limitations, landscape and next steps</a>
-      <a href="https://github.com/avelex/revenue-markets">Repository</a>
-    </p>
+  <div class="wrap">
+    <div class="footer-inner">
+      <div class="footer-about">
+        <a class="brand" href="#hero"><span class="brand-mark" aria-hidden="true"></span><strong data-name></strong></a>
+        <p>Sector revenue perps on Solana. An index of protocol revenue by sector that you can go long or short.</p>
+      </div>
+      <nav class="footer-cols" aria-label="Footer">
+        <div>
+          <h2>Page</h2>
+          <ul>
+            <li><a href="#markets">Markets</a></li>
+            <li><a href="#examples">Examples</a></li>
+            <li><a href="#verify">Verify</a></li>
+            <li><a href="trade.html">Start Trading</a></li>
+          </ul>
+        </div>
+        <div>
+          <h2>Project</h2>
+          <ul>
+            <li><a href="https://github.com/avelex/revenue-markets/blob/main/One-Pager.md">One-pager: limitations, landscape and next steps</a></li>
+            <li><a href="https://github.com/avelex/revenue-markets">Repository</a></li>
+            <li><a href="https://github.com/avelex/revenue-markets/blob/main/LICENSE">Apache 2.0 licence</a></li>
+          </ul>
+        </div>
+      </nav>
+    </div>
+    <div class="footer-legal">
+      <p>&copy; 2026 <span data-name></span></p>
+      <p>The market runs on Solana devnet. Nothing on this page is financial advice.</p>
+    </div>
   </div>
 </footer>
 
