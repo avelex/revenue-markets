@@ -215,6 +215,9 @@ function TradeWorkspace({ print, registry }: { print: Print; registry: Protocol[
               <TradeChart
                 print={print}
                 market={activeMarket}
+                position={store.connected ? activePosition : undefined}
+                collateral={store.connected ? activeCollateral : 0}
+                userFills={store.connected ? store.userFills : []}
                 previewSide={side}
                 previewSize={effectiveSize}
                 previewQuote={previewQuote}

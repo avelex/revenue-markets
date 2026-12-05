@@ -2,8 +2,10 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useWidth } from "../components/LineChart";
 import type { Print } from "../lib/data";
 import { shortDate } from "../lib/format";
+import { buildChartPriceLines, buildFillMarkers, buildPriceSeries } from "./chartData";
 import { poolPriceOf, simulateSwap } from "./engine";
-import type { ChartTab, MarketState, OrderQuote, Side, Timeframe } from "./types";
+import { TradingViewPriceChart } from "./TradingViewPriceChart";
+import type { ChartTab, MarketState, OrderQuote, Position, Side, Timeframe, UserFill } from "./types";
 
 const TIMEFRAMES: readonly Timeframe[] = ["14D", "30D", "90D", "1Y"];
 const TABS: readonly { id: ChartTab; label: string }[] = [
@@ -11,11 +13,13 @@ const TABS: readonly { id: ChartTab; label: string }[] = [
   { id: "curve", label: "Pool Curve" },
   { id: "funding", label: "Funding" },
 ];
-const MOVES: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, PageUp: -14, PageDown: 14 };
 
 type Props = {
   print: Print;
   market: MarketState;
+  position?: Position;
+  collateral: number;
+  userFills: readonly UserFill[];
   previewSide: Side;
   previewSize: number;
   previewQuote: OrderQuote | null;
@@ -47,14 +51,24 @@ function niceTicks(lo: number, hi: number, count = 5) {
   return { lo: start, hi: end, step, ticks };
 }
 
-export function TradeChart({ print, market, previewSide, previewSize, previewQuote }: Props) {
+export function TradeChart({
+  print,
+  market,
+  position,
+  collateral,
+  userFills,
+  previewSide,
+  previewSize,
+  previewQuote,
+}: Props) {
   const [tab, setTab] = useState<ChartTab>("price");
   const [tf, setTf] = useState<Timeframe>("90D");
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [resetNonce, setResetNonce] = useState(0);
+  const [hoverDay, setHoverDay] = useState<string | null>(null);
   const [hoverFund, setHoverFund] = useState<number | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const W = useWidth(boxRef);
-  // The panel's height comes from the row it sits in (CSS `contain: size`); draw the chart at that height.
+  // The panel's height comes from the row it sits in (CSS `contain: size`); SVG views draw at that height.
   const [boxH, setBoxH] = useState(0);
   useLayoutEffect(() => {
     const box = boxRef.current;
@@ -64,23 +78,16 @@ export function TradeChart({ print, market, previewSide, previewSize, previewQuo
     return () => watch.disconnect();
   }, []);
 
-  const allDays = useMemo(() => Object.keys(print.history).sort(), [print.history]);
-  const poolMap = useMemo(() => new Map(market.poolHistory.map(p => [p.day, p.pool])), [market.poolHistory]);
   const spotPool = poolPriceOf(market);
-
-  const sliceDays = useMemo(() => {
-    const count = tf === "14D" ? 14 : tf === "30D" ? 30 : tf === "90D" ? 90 : allDays.length;
-    return allDays.slice(-count);
-  }, [allDays, tf]);
-
-  const series = useMemo(() => {
-    return sliceDays.map((day, idx) => {
-      const raw = print.history[day]?.[market.config.id];
-      const indexVal = raw != null ? raw / 1e4 : null;
-      const poolVal = idx === sliceDays.length - 1 ? spotPool : (poolMap.get(day) ?? null);
-      return { day, indexVal, poolVal };
-    });
-  }, [sliceDays, print.history, market.config.id, poolMap, spotPool]);
+  const priceBundle = useMemo(() => buildPriceSeries(print, market), [print, market]);
+  const priceLines = useMemo(
+    () => buildChartPriceLines(market, position, collateral),
+    [market, position, collateral]
+  );
+  const fillMarkers = useMemo(
+    () => buildFillMarkers(userFills, market.config.id, priceBundle.lastDay),
+    [userFills, market.config.id, priceBundle.lastDay]
+  );
 
   const H = Math.max(200, boxH);
   const bandHi = market.dailyIndex * (1 + market.config.priceBand);
@@ -98,29 +105,6 @@ export function TradeChart({ print, market, previewSide, previewSize, previewQuo
     const el = (e.currentTarget.parentElement?.children[next] as HTMLElement | undefined);
     el?.focus();
   };
-
-  // Price chart geometry
-  const priceGeo = useMemo(() => {
-    if (!W || !series.length) return null;
-    const L = 16, R = 64, T = 20, B = 28;
-    const vals: number[] = [bandLo, bandHi];
-    for (const s of series) {
-      if (s.indexVal != null) vals.push(s.indexVal);
-      if (s.poolVal != null) vals.push(s.poolVal);
-    }
-    const minV = Math.min(...vals);
-    const maxV = Math.max(...vals);
-    const pad = (maxV - minV) * 0.08 || 0.2;
-    const { lo, hi, ticks } = niceTicks(Math.max(0, minV - pad), maxV + pad, 5);
-    const x = (i: number) => L + (i * (W - L - R)) / Math.max(1, series.length - 1);
-    const y = (v: number) => T + (H - T - B) * (1 - (v - lo) / (hi - lo || 1));
-    const labelCount = Math.max(3, Math.min(7, Math.floor((W - L - R) / 86)));
-    const xTicks: number[] = [];
-    for (let k = 0; k < labelCount; k++) {
-      xTicks.push(Math.round((k * (series.length - 1)) / Math.max(1, labelCount - 1)));
-    }
-    return { L, R, T, B, lo, hi, ticks, x, y, xTicks: Array.from(new Set(xTicks)) };
-  }, [W, H, series, bandLo, bandHi]);
 
   // Pool curve geometry
   const curveGeo = useMemo(() => {
@@ -168,14 +152,19 @@ export function TradeChart({ print, market, previewSide, previewSize, previewQuo
     return { L, R, T, B, lo, hi, y, x, barW, slotW, cap };
   }, [W, H, market.fundingHistory, market.config.fundingCap]);
 
-  const activePoint = series[hoverIdx ?? series.length - 1];
+  const activePoint = (hoverDay ? priceBundle.byDay.get(hoverDay) : undefined)
+    ?? priceBundle.points[priceBundle.points.length - 1];
   const activeFundPoint = market.fundingHistory[hoverFund ?? market.fundingHistory.length - 1];
 
-  const onPricePointer = (clientX: number, rect: DOMRect) => {
-    if (!priceGeo) return;
-    const frac = (clientX - rect.left - priceGeo.L) / Math.max(1, W - priceGeo.L - priceGeo.R);
-    const i = Math.round(frac * (series.length - 1));
-    setHoverIdx(Math.max(0, Math.min(series.length - 1, i)));
+  const selectTimeframe = (next: Timeframe) => {
+    setTf(next);
+    setHoverDay(null);
+    setResetNonce(n => n + 1);
+  };
+
+  const handleResetView = () => {
+    setHoverDay(null);
+    setResetNonce(n => n + 1);
   };
 
   return (
@@ -208,11 +197,20 @@ export function TradeChart({ print, market, previewSide, previewSize, previewQuo
                 type="button"
                 className={`tr-tf-btn mono${tf === item ? " active" : ""}`}
                 aria-pressed={tf === item}
-                onClick={() => { setTf(item); setHoverIdx(null); }}
+                onClick={() => selectTimeframe(item)}
               >
                 {item}
               </button>
             ))}
+            <span className="tr-tf-sep" aria-hidden="true" />
+            <button
+              type="button"
+              className="tr-tf-btn tr-tf-reset mono"
+              onClick={handleResetView}
+              title="Reset zoom and price scale"
+            >
+              Reset
+            </button>
           </div>
         )}
 
@@ -294,142 +292,28 @@ export function TradeChart({ print, market, previewSide, previewSize, previewQuo
       </div>
 
       <div
-        className="tr-chart-canvas plot"
+        className={`tr-chart-canvas plot${tab === "price" && priceBundle.hasIndexData ? " is-tv" : ""}`}
         ref={boxRef}
         role="tabpanel"
         id={`tr-chart-panel-${tab}`}
         aria-labelledby={`tr-chart-tab-${tab}`}
       >
-        {tab === "price" && !priceGeo && W > 0 && (
+        {tab === "price" && !priceBundle.hasIndexData && (
           <div className="tr-empty">
             <p>No daily index history is available for this market.</p>
           </div>
         )}
 
-        {tab === "price" && priceGeo && (
-          <svg
-            width={W}
-            height={H}
-            viewBox={`0 0 ${W} ${H}`}
-            role="img"
-            tabIndex={0}
-            aria-label={`${market.config.id} daily index and virtual pool price over ${sliceDays.length} days. Use left and right arrow keys to inspect days.`}
-            onPointerMove={e => onPricePointer(e.clientX, e.currentTarget.getBoundingClientRect())}
-            onPointerDown={e => onPricePointer(e.clientX, e.currentTarget.getBoundingClientRect())}
-            onPointerLeave={() => setHoverIdx(null)}
-            onBlur={() => setHoverIdx(null)}
-            onKeyDown={e => {
-              const delta = MOVES[e.key];
-              if (!delta) return;
-              e.preventDefault();
-              const base = hoverIdx ?? series.length - 1;
-              setHoverIdx(Math.max(0, Math.min(series.length - 1, base + delta)));
-            }}
-          >
-            {/* ±10% Price Band around current daily index */}
-            <rect
-              x={priceGeo.L}
-              y={priceGeo.y(bandHi)}
-              width={Math.max(0, W - priceGeo.L - priceGeo.R)}
-              height={Math.max(0, priceGeo.y(bandLo) - priceGeo.y(bandHi))}
-              fill="var(--accent)"
-              fillOpacity={0.04}
-            />
-            <line
-              x1={priceGeo.L}
-              x2={W - priceGeo.R}
-              y1={priceGeo.y(bandHi)}
-              y2={priceGeo.y(bandHi)}
-              stroke="var(--rule-strong)"
-              strokeDasharray="3 4"
-            />
-            <line
-              x1={priceGeo.L}
-              x2={W - priceGeo.R}
-              y1={priceGeo.y(bandLo)}
-              y2={priceGeo.y(bandLo)}
-              stroke="var(--rule-strong)"
-              strokeDasharray="3 4"
-            />
-
-            {/* Y grid & right-side ticks */}
-            {priceGeo.ticks.map(v => (
-              <g key={v}>
-                <line x1={priceGeo.L} x2={W - priceGeo.R} y1={priceGeo.y(v)} y2={priceGeo.y(v)} stroke="var(--rule)" />
-                <text x={W - priceGeo.R + 8} y={priceGeo.y(v) + 4} textAnchor="start">
-                  {v.toFixed(v < 2 ? 2 : 1)}
-                </text>
-              </g>
-            ))}
-
-            {/* X axis labels */}
-            {priceGeo.xTicks.map((i, k) => (
-              <text
-                key={i}
-                x={priceGeo.x(i)}
-                y={H - 8}
-                textAnchor={k === 0 ? "start" : k === priceGeo.xTicks.length - 1 ? "end" : "middle"}
-              >
-                {shortDate(series[i].day)}
-              </text>
-            ))}
-
-            {/* Daily index series */}
-            <path
-              d={makePath(series.map((s, i) => ({ x: priceGeo.x(i), y: s.indexVal != null ? priceGeo.y(s.indexVal) : null })))}
-              fill="none"
-              stroke="var(--ink)"
-              strokeOpacity={0.78}
-              strokeWidth={1.75}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-            />
-
-            {/* Pool price series */}
-            <path
-              d={makePath(series.map((s, i) => ({ x: priceGeo.x(i), y: s.poolVal != null ? priceGeo.y(s.poolVal) : null })))}
-              fill="none"
-              stroke="var(--accent)"
-              strokeWidth={2.4}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-            />
-
-            {/* Current pool price horizontal guide & tag */}
-            <line
-              x1={priceGeo.L}
-              x2={W - priceGeo.R}
-              y1={priceGeo.y(spotPool)}
-              y2={priceGeo.y(spotPool)}
-              stroke="var(--accent)"
-              strokeOpacity={0.45}
-              strokeDasharray="2 3"
-            />
-            <rect x={W - priceGeo.R + 2} y={priceGeo.y(spotPool) - 10} width={58} height={20} rx={2} fill="var(--accent)" />
-            <text x={W - priceGeo.R + 31} y={priceGeo.y(spotPool) + 4} textAnchor="middle" style={{ fill: "var(--accent-ink)", fontWeight: 600 }}>
-              {spotPool.toFixed(2)}
-            </text>
-
-            {/* Crosshair when inspecting */}
-            {hoverIdx !== null && activePoint && (
-              <g>
-                <line
-                  x1={priceGeo.x(hoverIdx)}
-                  x2={priceGeo.x(hoverIdx)}
-                  y1={priceGeo.T}
-                  y2={H - priceGeo.B}
-                  stroke="var(--ink)"
-                  strokeOpacity={0.45}
-                />
-                {activePoint.indexVal != null && (
-                  <circle cx={priceGeo.x(hoverIdx)} cy={priceGeo.y(activePoint.indexVal)} r={4} fill="var(--ink)" stroke="var(--surface)" strokeWidth={1.5} />
-                )}
-                {activePoint.poolVal != null && (
-                  <circle cx={priceGeo.x(hoverIdx)} cy={priceGeo.y(activePoint.poolVal)} r={5} fill="var(--accent)" stroke="var(--surface)" strokeWidth={2} />
-                )}
-              </g>
-            )}
-          </svg>
+        {tab === "price" && priceBundle.hasIndexData && (
+          <TradingViewPriceChart
+            marketId={market.config.id}
+            bundle={priceBundle}
+            tf={tf}
+            resetNonce={resetNonce}
+            priceLines={priceLines}
+            fillMarkers={fillMarkers}
+            onHoverDay={setHoverDay}
+          />
         )}
 
         {tab === "curve" && curveGeo && (
