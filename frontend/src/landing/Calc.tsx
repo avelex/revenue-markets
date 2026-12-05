@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { DAY, HERO, WINDOW } from "../config";
 import { Fail } from "../components/Fail";
 import { useWidth } from "../components/LineChart";
-import { revenueBySector, rowsOf, sectorsOf, type Board, type Loaded, type Print, type Protocol } from "../lib/data";
-import { addDays, int, millions, pp, sum } from "../lib/format";
+import { displayName, revenueBySector, rowsOf, sectorsOf, type Board, type Loaded, type Print, type Protocol, type Row } from "../lib/data";
+import { addDays, int, millions, plural, pp, sum } from "../lib/format";
 
 const INK = "var(--ink)", MUTED = "var(--muted)", OWN = "var(--accent)", PAPER = "var(--ground)", OWN_INK = "var(--accent-ink)";
 const MONO = "var(--mono)";
@@ -25,7 +25,7 @@ function Flow({ print, registry, width, txLabel }: { print: Print; registry: Pro
   const total = sum(protocols.map(p => Number(print.window_revenue[p.id])));
   const title = <title id="flow-title">Many payments become one index</title>;
   const desc = (
-    <desc id="flow-desc">{`A public rule counts each protocol's revenue per day from its Solana transactions. Revenue of ${protocols.length} protocols is summed into ${sectors.length} sectors over ${WINDOW} days. Each sector's share of the total is its index; ${HERO} is ${pp(print.index[HERO])}.`}</desc>
+    <desc id="flow-desc">{`A public rule counts each protocol's revenue per day from its Solana transactions. Revenue of ${protocols.length} ${plural(protocols.length, "protocol", "protocols")} is summed into ${sectors.length} ${plural(sectors.length, "sector", "sectors")} over ${WINDOW} days. Each sector's share of the total is its index; ${HERO} is ${pp(print.index[HERO])}.`}</desc>
   );
 
   if (width < 820) {
@@ -61,7 +61,7 @@ function Flow({ print, registry, width, txLabel }: { print: Print; registry: Pro
       ];
     });
     return (
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" style={{ maxWidth: 420, marginInline: "auto" }} aria-labelledby="flow-title flow-desc">
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" style={{ maxWidth: 420, marginInline: "auto" }} aria-labelledby="flow-title flow-desc">
         {title}
         {desc}
         <defs>{head("flow-arrow-v", MUTED)}{head("flow-arrow-v-own", OWN)}</defs>
@@ -69,10 +69,10 @@ function Flow({ print, registry, width, txLabel }: { print: Print; registry: Pro
         {t("tx", cx, 70, `${txLabel} in ${WINDOW} days`, { fill: INK, fontSize: 12.5, fontWeight: 500 })}
         {vArrow(76, 98, "COUNT")}
         {squares}
-        {t("protocols", cx, 156, `${protocols.length} protocols · ${int(print.rows)} revenue records`, { fill: INK, fontSize: 12.5, fontWeight: 500 })}
+        {t("protocols", cx, 156, `${protocols.length} ${plural(protocols.length, "protocol", "protocols")} · ${int(print.rows)} ${plural(print.rows, "revenue record", "revenue records")}`, { fill: INK, fontSize: 12.5, fontWeight: 500 })}
         {vArrow(164, 190, "SUM")}
         {bar}
-        {t("sectors", cx, 242, `${sectors.length} sectors · ${millions(total)} in ${WINDOW} days`, { fill: INK, fontSize: 12.5, fontWeight: 500 })}
+        {t("sectors", cx, 242, `${sectors.length} ${plural(sectors.length, "sector", "sectors")} · ${millions(total)} in ${WINDOW} days`, { fill: INK, fontSize: 12.5, fontWeight: 500 })}
         {vArrow(250, 282, "SHARE", OWN)}
         <rect x={42} y={288} width={258} height={64} rx={2} fill="var(--accent-surface)" stroke={OWN} strokeWidth={1.5} />
         {t("hero", cx, 316, `${HERO} ${pp(print.index[HERO])}`, { fill: "var(--accent-bright)", fontFamily: MONO, fontSize: 20, fontWeight: 600 })}
@@ -92,26 +92,28 @@ function Flow({ print, registry, width, txLabel }: { print: Print; registry: Pro
   ];
 
   const dots: ReactNode[] = [];
-  for (let j = 0; j < 22; j++) {
-    for (let i = 0; i < 27; i++) {
+  for (let j = 0; j < 16; j++) {
+    for (let i = 0; i < 20; i++) {
       const h1 = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453, f1 = h1 - Math.floor(h1);
       const h2 = Math.sin(i * 39.346 + j * 11.135) * 24634.6345, f2 = h2 - Math.floor(h2);
-      const progress = i / 26;
-      const amp = (1 - progress * 0.65) * 11;
+      const progress = i / 19;
+      const amp = (1 - progress * 0.65) * 9;
       const dx = ((f1 - 0.5) * 2 * amp).toFixed(1), dy = ((f2 - 0.5) * 2 * amp).toFixed(1);
-      const drift = (1.5 + progress * 3.5).toFixed(1);
-      dots.push(<circle key={`${i}-${j}`} cx={(18 + 8 * i).toFixed(1)} cy={(58 + 8 * j).toFixed(1)} r={(1.0 + f1 * 1.15).toFixed(1)}
-        className="diff-dot" fill={(f1 > 0.91 && progress > 0.55) ? OWN : INK}
-        style={vars({ "--dx": `${dx}px`, "--dy": `${dy}px`, "--drift": `${drift}px`, "--dur": `${(3.2 + f2 * 2.8).toFixed(2)}s`,
-          "--delay": `${(-(f1 * 4.2 + progress * 1.6)).toFixed(2)}s`, "--op-lo": (0.10 + f2 * 0.16).toFixed(2),
-          "--op-mid": (0.28 + f1 * 0.25).toFixed(2), "--op-hi": (0.55 + progress * 0.32).toFixed(2) })} />);
+      const drift = (1.5 + progress * 3).toFixed(1);
+      const animated = (i + j) % 2 === 0;
+      dots.push(<circle key={`${i}-${j}`} cx={(18 + 11 * i).toFixed(1)} cy={(58 + 11 * j).toFixed(1)} r={(1.1 + f1 * 1.15).toFixed(1)}
+        className={animated ? "diff-dot" : undefined} fill={(f1 > 0.91 && progress > 0.55) ? OWN : INK}
+        fillOpacity={animated ? undefined : Number((0.18 + f1 * 0.28).toFixed(2))}
+        style={animated ? vars({ "--dx": `${dx}px`, "--dy": `${dy}px`, "--drift": `${drift}px`, "--dur": `${(3.2 + f2 * 2.4).toFixed(2)}s`,
+          "--delay": `${(-(f1 * 4.2 + progress * 1.6)).toFixed(2)}s`, "--op-lo": (0.12 + f2 * 0.16).toFixed(2),
+          "--op-hi": (0.55 + progress * 0.32).toFixed(2) }) : undefined} />);
     }
   }
 
-  const squares = protocols.map((p, i) => (
+  const squares = protocols.slice(0, 64).map((p, i) => (
     <rect key={p.id} x={300 + 20 * (i % 8)} y={61 + 20 * Math.floor(i / 8)} width={14} height={14} rx={1.5}
       fill={p.sector === HERO ? OWN : INK} fillOpacity={p.sector === HERO ? 0.94 : 0.22}>
-      <title>{`${p.name}, ${p.sector}`}</title>
+      <title>{`${displayName(p)}, ${p.sector}`}</title>
     </rect>
   ));
   let y = 56, heroY = 140;
@@ -132,7 +134,7 @@ function Flow({ print, registry, width, txLabel }: { print: Print; registry: Pro
   );
 
   return (
-    <svg viewBox="0 0 1032 268" role="img" aria-labelledby="flow-title flow-desc">
+    <svg width={1032} height={268} viewBox="0 0 1032 268" role="img" aria-labelledby="flow-title flow-desc">
       {title}
       {desc}
       <defs>{head("flow-arrow", MUTED)}{head("flow-arrow-own", OWN)}</defs>
@@ -147,8 +149,8 @@ function Flow({ print, registry, width, txLabel }: { print: Print; registry: Pro
       {t("share", 906, heroY + 20, "its share of the total", { fontSize: 13 })}
       {t("tx", 126, 244, txLabel, { fill: INK, fontSize: 13, fontWeight: 500 })}
       {t("tx-days", 126, 260, `in ${WINDOW} days`)}
-      {caption(378, `${protocols.length} protocols`, `${int(print.rows)} revenue records`)}
-      {caption(640, `${sectors.length} sectors`, `${millions(total)} in ${WINDOW} days`)}
+      {caption(378, `${protocols.length} ${plural(protocols.length, "protocol", "protocols")}`, `${int(print.rows)} ${plural(print.rows, "revenue record", "revenue records")}`)}
+      {caption(640, `${sectors.length} ${plural(sectors.length, "sector", "sectors")}`, `${millions(total)} in ${WINDOW} days`)}
       {caption(906, "one number per sector", "published once a day")}
     </svg>
   );
@@ -157,33 +159,38 @@ function Flow({ print, registry, width, txLabel }: { print: Print; registry: Pro
 function Worked({ print, registry }: { print: Print; registry: Protocol[] }) {
   const bySector = revenueBySector(print, registry);
   const total = sum(Object.values(bySector).flat().map(p => p.revenue)), mine = sum((bySector[HERO] ?? []).map(p => p.revenue));
+  const share = total > 0 ? (100 * mine / total).toFixed(2) : "0.00";
   const perMillion = total > 0 ? (100 / (total / 1e6)).toFixed(1) : "0.0";
   return (
     <>
-      <p className="worked">{`${HERO}: ${millions(mine)} ÷ ${millions(total)} = ${(100 * mine / total).toFixed(2)}`}</p>
+      <p className="worked">{`${HERO}: ${millions(mine)} ÷ ${millions(total)} = ${share}`}</p>
       <p className="worked-note">{`Every $1M that shifts into ${HERO} moves the index roughly +${perMillion} pp. Measured over ${WINDOW} days to ${print.data_day}, with zero token emissions or unlock noise.`}</p>
     </>
   );
 }
 
 /** Transactions behind the window: the sum of `tx_count` over its daily records, once they arrive. */
-function useTxLabel(print: Print | undefined) {
+function useTxLabel(print: Print | undefined, loadRows: (day: string) => Promise<Row[]>) {
   const [label, setLabel] = useState("Transactions");
   useEffect(() => {
     if (!print) return;
     let live = true;
-    Promise.all(Array.from({ length: WINDOW }, (_, i) => rowsOf(addDays(print.data_day, -i))))
-      .then(days => { if (live) setLabel(`${(sum(days.flat().map(r => r.tx_count ?? 0)) / 1e6).toFixed(1)}M transactions`); })
+    Promise.all(Array.from({ length: WINDOW }, (_, i) => loadRows(addDays(print.data_day, -i))))
+      .then(days => {
+        if (!live) return;
+        const totalTx = sum(days.flat().map(r => r.tx_count ?? 0));
+        setLabel(totalTx >= 1e6 ? `${(totalTx / 1e6).toFixed(1)}M transactions` : `${int(totalTx)} ${plural(totalTx, "transaction", "transactions")}`);
+      })
       .catch(() => {});
     return () => { live = false; };
-  }, [print]);
+  }, [print, loadRows]);
   return label;
 }
 
-export function Calc({ data }: { data: Loaded<Board> }) {
+export function Calc({ data, loadRows = rowsOf }: { data: Loaded<Board>; loadRows?: (day: string) => Promise<Row[]> }) {
   const flowRef = useRef<HTMLDivElement>(null);
   const width = useWidth(flowRef);
-  const txLabel = useTxLabel(data.status === "ready" ? data.data[0] : undefined);
+  const txLabel = useTxLabel(data.status === "ready" ? data.data[0] : undefined, loadRows);
   const [paused, setPaused] = useState(false);
   const lost = data.status === "error" && <Fail message={`The daily index of ${DAY} could not be loaded (${data.message}).`} />;
   return (
@@ -200,7 +207,10 @@ export function Calc({ data }: { data: Loaded<Board> }) {
           </div>
           {data.status === "ready" && (
             <button type="button" className="motion-toggle" onClick={() => setPaused(!paused)}>
-              {paused ? "Play animation" : "Pause animation"}
+              <span className="btn-labels">
+                <span data-hidden={paused ? "" : undefined} aria-hidden={paused || undefined}>Pause animation</span>
+                <span data-hidden={!paused ? "" : undefined} aria-hidden={!paused || undefined}>Play animation</span>
+              </span>
             </button>
           )}
         </div>

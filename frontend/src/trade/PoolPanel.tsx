@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { compact } from "../lib/format";
+import { compact, int } from "../lib/format";
 import { buildPoolLadder, poolPriceOf } from "./engine";
 import type { MarketState, PoolTab, Side } from "./types";
 
@@ -82,7 +82,7 @@ export function PoolPanel({ market, onSelectTier }: Props) {
                   title={tier.outsideBand ? "Exceeds ±10% daily index price band" : `Prefill Long ${tier.size} contracts`}
                   onClick={() => onSelectTier("long", tier.size)}
                 >
-                  <span className="tr-depth-bar" style={{ width: `${barPct}%` }} aria-hidden="true" />
+                  <span className="tr-depth-bar" style={{ transform: `scaleX(${(barPct / 100).toFixed(4)})` }} aria-hidden="true" />
                   <span className="mono is-long tr-ladder-px">
                     {tier.fillPrice.toFixed(2)}
                     {tier.outsideBand && <em className="tr-band-flag">Band</em>}
@@ -116,7 +116,7 @@ export function PoolPanel({ market, onSelectTier }: Props) {
                   title={tier.outsideBand ? "Exceeds ±10% daily index price band" : `Prefill Short ${tier.size} contracts`}
                   onClick={() => onSelectTier("short", tier.size)}
                 >
-                  <span className="tr-depth-bar" style={{ width: `${barPct}%` }} aria-hidden="true" />
+                  <span className="tr-depth-bar" style={{ transform: `scaleX(${(barPct / 100).toFixed(4)})` }} aria-hidden="true" />
                   <span className="mono is-short tr-ladder-px">
                     {tier.fillPrice.toFixed(2)}
                     {tier.outsideBand && <em className="tr-band-flag">Band</em>}
@@ -140,23 +140,36 @@ export function PoolPanel({ market, onSelectTier }: Props) {
           id="tr-pool-panel-trades"
           aria-labelledby="tr-pool-tab-trades"
         >
-          <div className="tr-trades-head mono">
-            <span>Price (pp)</span>
-            <span className="num">Size</span>
-            <span className="num">Time</span>
-          </div>
-          <ul className="tr-trades-list">
-            {market.recentTrades.map(tr => (
-              <li key={tr.id} className={`tr-trade-row${tr.isUser ? " is-user" : ""}`}>
-                <span className={`mono ${tr.side === "long" ? "is-long" : "is-short"}`}>
-                  {`${tr.side === "long" ? "B" : "S"} ${tr.price.toFixed(2)}`}
-                  {tr.isUser && <em className="tr-you-tag">You</em>}
-                </span>
-                <span className="mono num">{tr.size.toFixed(2)}</span>
-                <span className="mono num muted">{tr.time}</span>
-              </li>
-            ))}
-          </ul>
+          {market.recentTrades.length === 0 ? (
+            <div className="tr-empty">
+              <p>No recent pool fills for this market yet.</p>
+            </div>
+          ) : (
+            <>
+              <div className="tr-trades-head mono">
+                <span>Price (pp)</span>
+                <span className="num">Size</span>
+                <span className="num">Time</span>
+              </div>
+              <ul className="tr-trades-list">
+                {market.recentTrades.slice(0, 50).map(tr => (
+                  <li key={tr.id} className={`tr-trade-row${tr.isUser ? " is-user" : ""}`}>
+                    <span className={`mono ${tr.side === "long" ? "is-long" : "is-short"}`}>
+                      {`${tr.side === "long" ? "B" : "S"} ${tr.price.toFixed(2)}`}
+                      {tr.isUser && <em className="tr-you-tag">You</em>}
+                    </span>
+                    <span className="mono num">{tr.size.toFixed(2)}</span>
+                    <span className="mono num muted">{tr.time}</span>
+                  </li>
+                ))}
+              </ul>
+              {market.recentTrades.length > 50 && (
+                <p className="tr-ladder-note muted mono">
+                  {`Showing latest 50 of ${int(market.recentTrades.length)} trades.`}
+                </p>
+              )}
+            </>
+          )}
         </div>
       )}
     </section>

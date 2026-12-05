@@ -154,11 +154,13 @@ export function CollateralDialog({
               ? `Available in mock wallet: ${usd(walletUsdc)}`
               : `Max withdrawable: ${usd(withdrawable)} (excludes unrealized profit)`}
           </p>
-          {error && (
-            <p id="tr-col-error" className="tr-field-error fail" role="alert">
-              {error}
-            </p>
-          )}
+          <div className="tr-error-slot" aria-live="polite">
+            {error && (
+              <p id="tr-col-error" className="tr-field-error fail" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
         </div>
 
         <div className="tr-pct-row" role="group" aria-label="Quick amount percentages">

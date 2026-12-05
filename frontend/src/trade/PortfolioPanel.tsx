@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { SectorIcon } from "../components/SectorIcon";
 import { revenueBySector, type Print, type Protocol } from "../lib/data";
-import { compact, sum, usd } from "../lib/format";
+import { compact, int, plural, sum, usd } from "../lib/format";
 import {
   initialMarginOf,
   liquidationIndex,
@@ -49,8 +49,16 @@ export function PortfolioPanel({
   onConnect,
 }: Props) {
   const [tab, setTab] = useState<PortfolioTab>("positions");
+  const [fillsPage, setFillsPage] = useState(0);
   const [closingId, setClosingId] = useState<SectorId | null>(null);
   const closeDialogRef = useRef<HTMLDialogElement>(null);
+  const PAGE_SIZE = 25;
+  const totalFillPages = Math.max(1, Math.ceil(userFills.length / PAGE_SIZE));
+  const safeFillsPage = Math.min(fillsPage, totalFillPages - 1);
+  const visibleFills = useMemo(
+    () => userFills.slice(safeFillsPage * PAGE_SIZE, (safeFillsPage + 1) * PAGE_SIZE),
+    [userFills, safeFillsPage]
+  );
 
   const openPositions = useMemo(
     () => (connected ? Object.values(positions).filter((p): p is Position => Boolean(p && p.size > 0)) : []),
@@ -140,7 +148,7 @@ export function PortfolioPanel({
           !connected ? (
             <div className="tr-empty">
               <p>Connect the mock wallet to view and manage open positions.</p>
-              <button type="button" className="btn-primary" onClick={onConnect}>Connect Wallet</button>
+              <button type="button" className="tr-btn-ghost" onClick={onConnect}>Connect Wallet</button>
             </div>
           ) : openPositions.length === 0 ? (
             <div className="tr-empty">
@@ -218,35 +226,99 @@ export function PortfolioPanel({
               </p>
             </div>
           ) : (
+            <>
+              <div className="tr-table-wrap">
+                <table className="tr-table mono">
+                  <thead>
+                    <tr>
+                      <th>Time</th>
+                      <th>Market</th>
+                      <th>Action</th>
+                      <th>Side</th>
+                      <th className="num">Size</th>
+                      <th className="num">Fill</th>
+                      <th className="num">Fee</th>
+                      <th className="num">Realized PnL</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleFills.map(f => (
+                      <tr key={f.id}>
+                        <td className="muted">{f.time}</td>
+                        <td>{f.market}</td>
+                        <td>{f.action}</td>
+                        <td className={f.side === "long" ? "is-long" : "is-short"}>
+                          {f.side === "long" ? "Long" : "Short"}
+                        </td>
+                        <td className="num">{f.size.toFixed(2)}</td>
+                        <td className="num">{`${f.price.toFixed(2)} pp`}</td>
+                        <td className="num muted">{usd(f.fee)}</td>
+                        <td className={`num ${f.realizedPnl == null ? "muted" : f.realizedPnl >= 0 ? "is-long" : "is-short"}`}>
+                          {f.realizedPnl == null ? "—" : signedUsd(f.realizedPnl)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {userFills.length > PAGE_SIZE && (
+                <div className="tr-pager mono">
+                  <span className="muted">
+                    {`Showing ${int(safeFillsPage * PAGE_SIZE + 1)}–${int(Math.min((safeFillsPage + 1) * PAGE_SIZE, userFills.length))} of ${int(userFills.length)} ${plural(userFills.length, "fill", "fills")}`}
+                  </span>
+                  <div className="tr-pager-btns">
+                    <button
+                      type="button"
+                      className="tr-mini-btn"
+                      disabled={safeFillsPage === 0}
+                      onClick={() => setFillsPage(p => Math.max(0, p - 1))}
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      className="tr-mini-btn"
+                      disabled={safeFillsPage >= totalFillPages - 1}
+                      onClick={() => setFillsPage(p => Math.min(totalFillPages - 1, p + 1))}
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )
+        )}
+
+        {tab === "funding" && (
+          activeMarket.fundingHistory.length === 0 ? (
+            <div className="tr-empty">
+              <p>No daily funding settlements are published for this market yet.</p>
+            </div>
+          ) : (
             <div className="tr-table-wrap">
               <table className="tr-table mono">
                 <thead>
                   <tr>
-                    <th>Time</th>
+                    <th>Data day</th>
                     <th>Market</th>
-                    <th>Action</th>
-                    <th>Side</th>
-                    <th className="num">Size</th>
-                    <th className="num">Fill</th>
-                    <th className="num">Fee</th>
-                    <th className="num">Realized PnL</th>
+                    <th className="num">TWAP pool</th>
+                    <th className="num">Daily index</th>
+                    <th className="num">Funding rate</th>
+                    <th>Settlement direction</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {userFills.map(f => (
-                    <tr key={f.id}>
-                      <td className="muted">{f.time}</td>
-                      <td>{f.market}</td>
-                      <td>{f.action}</td>
-                      <td className={f.side === "long" ? "is-long" : "is-short"}>
-                        {f.side === "long" ? "Long" : "Short"}
+                  {[...activeMarket.fundingHistory].reverse().map(f => (
+                    <tr key={f.day}>
+                      <td className="muted">{f.day}</td>
+                      <td>{activeMarketId}</td>
+                      <td className="num">{`${f.twapPool.toFixed(2)} pp`}</td>
+                      <td className="num">{`${f.dailyIndex.toFixed(2)} pp`}</td>
+                      <td className={`num ${f.rate >= 0 ? "is-long" : "is-short"}`}>
+                        {`${f.rate >= 0 ? "+" : "−"}${Math.abs(f.rate * 100).toFixed(2)}%`}
                       </td>
-                      <td className="num">{f.size.toFixed(2)}</td>
-                      <td className="num">{`${f.price.toFixed(2)} pp`}</td>
-                      <td className="num muted">{usd(f.fee)}</td>
-                      <td className={`num ${f.realizedPnl == null ? "muted" : f.realizedPnl >= 0 ? "is-long" : "is-short"}`}>
-                        {f.realizedPnl == null ? "—" : signedUsd(f.realizedPnl)}
-                      </td>
+                      <td className="muted">{f.rate >= 0 ? "Longs pay shorts" : "Shorts pay longs"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -255,42 +327,11 @@ export function PortfolioPanel({
           )
         )}
 
-        {tab === "funding" && (
-          <div className="tr-table-wrap">
-            <table className="tr-table mono">
-              <thead>
-                <tr>
-                  <th>Data day</th>
-                  <th>Market</th>
-                  <th className="num">TWAP pool</th>
-                  <th className="num">Daily index</th>
-                  <th className="num">Funding rate</th>
-                  <th>Settlement direction</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...activeMarket.fundingHistory].reverse().map(f => (
-                  <tr key={f.day}>
-                    <td className="muted">{f.day}</td>
-                    <td>{activeMarketId}</td>
-                    <td className="num">{`${f.twapPool.toFixed(2)} pp`}</td>
-                    <td className="num">{`${f.dailyIndex.toFixed(2)} pp`}</td>
-                    <td className={`num ${f.rate >= 0 ? "is-long" : "is-short"}`}>
-                      {`${f.rate >= 0 ? "+" : "−"}${Math.abs(f.rate * 100).toFixed(2)}%`}
-                    </td>
-                    <td className="muted">{f.rate >= 0 ? "Longs pay shorts" : "Shorts pay longs"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
         {tab === "collateral" && (
           !connected ? (
             <div className="tr-empty">
               <p>Connect the mock wallet to inspect or transfer isolated USDC margin across markets.</p>
-              <button type="button" className="btn-primary" onClick={onConnect}>Connect Wallet</button>
+              <button type="button" className="tr-btn-ghost" onClick={onConnect}>Connect Wallet</button>
             </div>
           ) : (
             <div className="tr-table-wrap">
@@ -370,28 +411,34 @@ export function PortfolioPanel({
                 <h3 className="tr-subhead">{`${activeMarketId} sector protocols (14d revenue)`}</h3>
                 <Link className="mono small" to="/#verify">Verify records</Link>
               </div>
-              <div className="tr-table-wrap">
-                <table className="tr-table mono">
-                  <thead>
-                    <tr>
-                      <th>Protocol</th>
-                      <th className="num">14d revenue</th>
-                      <th className="num">Sector share</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sectorProtocols.list.slice(0, 8).map(p => (
-                      <tr key={p.name}>
-                        <td>{p.name}</td>
-                        <td className="num">{compact(p.revenue)}</td>
-                        <td className="num muted">
-                          {sectorProtocols.total > 0 ? `${((100 * p.revenue) / sectorProtocols.total).toFixed(1)}%` : "0%"}
-                        </td>
+              {sectorProtocols.list.length === 0 ? (
+                <div className="tr-empty">
+                  <p>{`No registered protocols with 14-day revenue in ${activeMarketId}.`}</p>
+                </div>
+              ) : (
+                <div className="tr-table-wrap">
+                  <table className="tr-table mono">
+                    <thead>
+                      <tr>
+                        <th>Protocol</th>
+                        <th className="num">14d revenue</th>
+                        <th className="num">Sector share</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {sectorProtocols.list.slice(0, 8).map(p => (
+                        <tr key={p.name}>
+                          <td className="tr-table-proto" dir="auto" title={p.name}>{p.name}</td>
+                          <td className="num">{compact(p.revenue)}</td>
+                          <td className="num muted">
+                            {sectorProtocols.total > 0 ? `${((100 * p.revenue) / sectorProtocols.total).toFixed(1)}%` : "0%"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
               {sectorProtocols.list.length > 8 && (
                 <p className="small muted tr-specs-more">
                   {`Showing top 8 of ${sectorProtocols.list.length} registered protocols in ${activeMarketId}.`}

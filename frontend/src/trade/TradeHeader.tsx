@@ -64,7 +64,7 @@ export function TradeHeader({ connected, walletAddress, walletUsdc, menu, setMen
                 </button>
               </div>
             ) : (
-              <button type="button" className="btn-primary tr-connect-btn" onClick={onConnect}>
+              <button type="button" className="tr-btn-ghost tr-connect-btn" onClick={onConnect}>
                 Connect Wallet
               </button>
             )}
@@ -75,7 +75,10 @@ export function TradeHeader({ connected, walletAddress, walletUsdc, menu, setMen
               aria-controls="trade-mobile-menu"
               onClick={() => setMenu(!menu)}
             >
-              {menu ? "Close" : "Menu"}
+              <span className="btn-labels">
+                <span data-hidden={menu ? "" : undefined} aria-hidden={menu || undefined}>Menu</span>
+                <span data-hidden={!menu ? "" : undefined} aria-hidden={!menu || undefined}>Close</span>
+              </span>
             </button>
           </div>
         </div>

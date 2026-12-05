@@ -54,10 +54,14 @@ export function useLoaded<T>(promise: Promise<T>): Loaded<T> {
 
 export type Board = [Print, Protocol[]];
 
+export function displayName(p: { id: string; name: string }) {
+  return p.name.trim() || p.id;
+}
+
 export function revenueBySector(print: Print, registry: Protocol[]) {
   const out: Record<string, { name: string; revenue: number }[]> = {};
   for (const p of registry) if (p.id in print.window_revenue) {
-    (out[p.sector] ??= []).push({ name: p.name, revenue: Number(print.window_revenue[p.id]) });
+    (out[p.sector] ??= []).push({ name: displayName(p), revenue: Number(print.window_revenue[p.id]) || 0 });
   }
   return out;
 }

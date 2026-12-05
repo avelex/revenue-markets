@@ -51,7 +51,10 @@ export function Header({ menu, setMenu }: Props) {
             </nav>
             <Link className="nav-cta" to="/trade">Start Trading</Link>
             <button type="button" className="nav-toggle" id="nav-toggle" aria-expanded={menu} aria-controls="mobile-menu" onClick={() => setMenu(!menu)}>
-              {menu ? "Close" : "Menu"}
+              <span className="btn-labels">
+                <span data-hidden={menu ? "" : undefined} aria-hidden={menu || undefined}>Menu</span>
+                <span data-hidden={!menu ? "" : undefined} aria-hidden={!menu || undefined}>Close</span>
+              </span>
             </button>
           </div>
         </div>

@@ -19,7 +19,7 @@ export function SectorSprite() {
 
 export function SectorIcon({ sector }: { sector: string }) {
   return (
-    <svg className="sector-icon" aria-hidden="true">
+    <svg className="sector-icon" width="16" height="16" aria-hidden="true">
       <use href={`#ic-${sector}`} />
     </svg>
   );

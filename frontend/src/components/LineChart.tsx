@@ -17,7 +17,8 @@ export type Chart = ReturnType<typeof lineChart>;
 export function useWidth(ref: RefObject<HTMLElement | null>) {
   const [w, setW] = useState(0);
   useLayoutEffect(() => {
-    const box = ref.current!;
+    const box = ref.current;
+    if (!box) return;
     const watch = new ResizeObserver(() => setW(box.clientWidth));
     watch.observe(box);
     return () => watch.disconnect();
@@ -39,10 +40,15 @@ const path = (values: (number | null)[], x: (i: number) => number, y: (v: number
 export function lineChart(o: ChartOptions) {
   const { W, H, days, series, zero = true, R = 16 } = o;
   const L = 56, T = 22, B = 32;
-  const all = series.flatMap(s => s.values).filter((v): v is number => v != null);
-  const raw = (Math.max(...all) - (zero ? 0 : Math.min(...all))) / 5 || 1, pow = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 5, 10].map(m => m * pow).find(s => s >= raw)!;
-  const lo = zero ? 0 : Math.floor(Math.min(...all) / step) * step, hi = Math.ceil(Math.max(...all) / step) * step;
+  const all = series.flatMap(s => s.values).filter((v): v is number => v != null && Number.isFinite(v));
+  let lo = 0, hi = 100, step = 20;
+  if (all.length > 0) {
+    const minV = Math.min(...all), maxV = Math.max(...all);
+    const raw = (maxV - (zero ? 0 : minV)) / 5 || 1, pow = 10 ** Math.floor(Math.log10(raw));
+    step = [1, 2, 5, 10].map(m => m * pow).find(s => s >= raw) ?? raw;
+    lo = zero ? 0 : Math.floor(minV / step) * step;
+    hi = Math.ceil(maxV / step) * step || step;
+  }
   const x = (i: number) => L + i * (W - L - R) / Math.max(1, days.length - 1);
   const y = (v: number) => T + (H - T - B) * (1 - (v - lo) / (hi - lo || 1));
   return { o, x, y, L, R, T, B, W, H, lo, hi, step };

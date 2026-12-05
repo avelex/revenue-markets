@@ -82,7 +82,9 @@ function TradeWorkspace({ print, registry }: { print: Print; registry: Protocol[
   const selectMarket = (id: SectorId) => {
     setActiveId(id);
     setLeverage(l => Math.min(l, store.markets[id].config.maxLeverage));
-    setSearchParams({ market: id }, { replace: true });
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set("market", id);
+    setSearchParams(nextParams, { replace: true });
     setStatusMsg(`Switched to ${id}-PERP.`);
   };
 

@@ -25,6 +25,7 @@ export function MarketTicker({ activeId, markets, onSelect }: Props) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const market = markets[activeId];
   const pool = poolPriceOf(market);
@@ -36,6 +37,8 @@ export function MarketTicker({ activeId, markets, onSelect }: Props) {
 
   useEffect(() => {
     if (!open) return;
+    const selectedOpt = menuRef.current?.querySelector<HTMLButtonElement>('[role="option"][aria-selected="true"]');
+    selectedOpt?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setOpen(false);
@@ -61,6 +64,19 @@ export function MarketTicker({ activeId, markets, onSelect }: Props) {
     triggerRef.current?.focus();
   };
 
+  const onOptionKey = (e: React.KeyboardEvent, idx: number) => {
+    const count = MARKET_CONFIGS.length;
+    let next = idx;
+    if (e.key === "ArrowDown") next = (idx + 1) % count;
+    else if (e.key === "ArrowUp") next = (idx - 1 + count) % count;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = count - 1;
+    else return;
+    e.preventDefault();
+    const opts = menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]');
+    opts?.[next]?.focus();
+  };
+
   return (
     <section className="tr-ticker" aria-label="Selected market summary">
       <div className="tr-ticker-picker" ref={wrapRef}>
@@ -79,18 +95,27 @@ export function MarketTicker({ activeId, markets, onSelect }: Props) {
             <span className="tr-lev-tag mono">{`${market.config.maxLeverage}x`}</span>
           </span>
           <span className="tr-market-sub">{market.config.name}</span>
-          <span className="tr-caret" aria-hidden="true">{open ? "▲" : "▼"}</span>
+          <svg
+            className={`tr-caret${open ? " is-open" : ""}`}
+            width="12"
+            height="12"
+            viewBox="0 0 12 12"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path d="M2.5 4.25L6 7.75L9.5 4.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" />
+          </svg>
         </button>
 
         {open && (
-          <div className="tr-market-menu" id="tr-market-listbox" role="listbox" aria-label="Perpetual markets">
+          <div ref={menuRef} className="tr-market-menu" id="tr-market-listbox" role="listbox" aria-label="Perpetual markets">
             <div className="tr-market-menu-head mono">
               <span>Market</span>
               <span className="num">Pool</span>
               <span className="num">Daily Index</span>
               <span className="num">Max Lev</span>
             </div>
-            {MARKET_CONFIGS.map(cfg => {
+            {MARKET_CONFIGS.map((cfg, idx) => {
               const m = markets[cfg.id];
               const p = poolPriceOf(m);
               const selected = cfg.id === activeId;
@@ -102,6 +127,7 @@ export function MarketTicker({ activeId, markets, onSelect }: Props) {
                   aria-selected={selected}
                   className={`tr-market-opt${selected ? " active" : ""}`}
                   onClick={() => choose(cfg.id)}
+                  onKeyDown={e => onOptionKey(e, idx)}
                 >
                   <span className="tr-market-opt-name">
                     <SectorIcon sector={cfg.id} />

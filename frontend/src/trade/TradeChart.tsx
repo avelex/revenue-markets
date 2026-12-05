@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useWidth } from "../components/LineChart";
 import type { Print } from "../lib/data";
 import { shortDate } from "../lib/format";
@@ -54,6 +54,15 @@ export function TradeChart({ print, market, previewSide, previewSize, previewQuo
   const [hoverFund, setHoverFund] = useState<number | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const W = useWidth(boxRef);
+  // The panel's height comes from the row it sits in (CSS `contain: size`); draw the chart at that height.
+  const [boxH, setBoxH] = useState(0);
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const watch = new ResizeObserver(([e]) => setBoxH(Math.floor(e.contentRect.height)));
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, []);
 
   const allDays = useMemo(() => Object.keys(print.history).sort(), [print.history]);
   const poolMap = useMemo(() => new Map(market.poolHistory.map(p => [p.day, p.pool])), [market.poolHistory]);
@@ -73,7 +82,7 @@ export function TradeChart({ print, market, previewSide, previewSize, previewQuo
     });
   }, [sliceDays, print.history, market.config.id, poolMap, spotPool]);
 
-  const H = W < 440 ? 250 : 340;
+  const H = Math.max(200, boxH);
   const bandHi = market.dailyIndex * (1 + market.config.priceBand);
   const bandLo = market.dailyIndex * (1 - market.config.priceBand);
 
@@ -291,6 +300,12 @@ export function TradeChart({ print, market, previewSide, previewSize, previewQuo
         id={`tr-chart-panel-${tab}`}
         aria-labelledby={`tr-chart-tab-${tab}`}
       >
+        {tab === "price" && !priceGeo && W > 0 && (
+          <div className="tr-empty">
+            <p>No daily index history is available for this market.</p>
+          </div>
+        )}
+
         {tab === "price" && priceGeo && (
           <svg
             width={W}
@@ -495,6 +510,12 @@ export function TradeChart({ print, market, previewSide, previewSize, previewQuo
             <text x={curveGeo.x(0)} y={H - 8} textAnchor="middle">Spot (0)</text>
             <text x={W - curveGeo.R - 4} y={H - 8} textAnchor="end">{`Buy ${curveGeo.maxQ.toFixed(1)}`}</text>
           </svg>
+        )}
+
+        {tab === "funding" && !fundGeo && W > 0 && (
+          <div className="tr-empty">
+            <p>No daily funding settlements are published for this market yet.</p>
+          </div>
         )}
 
         {tab === "funding" && fundGeo && (

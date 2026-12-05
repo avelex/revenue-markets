@@ -76,7 +76,7 @@ export function OrderTicket({
     setUsdDraft(val);
     setSubmitError(null);
     const num = Number(val);
-    if (!val.trim() || !Number.isFinite(num) || num <= 0) {
+    if (!val.trim() || !Number.isFinite(num) || num <= 0 || spotPool <= 0) {
       onSizeInputChange("");
       return;
     }
@@ -267,24 +267,20 @@ export function OrderTicket({
             </div>
           </div>
 
-          {previewError && (
-            <p id="tr-order-error" className="tr-field-error fail" role="alert">
-              {previewError}
-            </p>
-          )}
+          <div className="tr-error-slot" aria-live="polite">
+            {previewError && (
+              <p id="tr-order-error" className="tr-field-error fail" role="alert">
+                {previewError}
+              </p>
+            )}
+          </div>
 
-          {connected ? (
-            <button
-              type="submit"
-              className={`tr-submit-btn ${side === "long" ? "is-long-cta" : "is-short-cta"}`}
-            >
-              {actionVerb}
-            </button>
-          ) : (
-            <button type="submit" className="btn-primary tr-submit-btn">
-              Connect Wallet
-            </button>
-          )}
+          <button
+            type="submit"
+            className={connected ? `tr-submit-btn ${side === "long" ? "is-long-cta" : "is-short-cta"}` : "btn-primary tr-submit-btn"}
+          >
+            {connected ? actionVerb : "Connect Wallet"}
+          </button>
 
           <dl className="tr-preview mono">
             <div>
