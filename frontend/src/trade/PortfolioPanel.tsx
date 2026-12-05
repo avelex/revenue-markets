@@ -3,26 +3,19 @@ import { Link } from "react-router";
 import { SectorIcon } from "../components/SectorIcon";
 import { revenueBySector, type Print, type Protocol } from "../lib/data";
 import { compact, int, plural, sum, usd } from "../lib/format";
-import {
-  initialMarginOf,
-  liquidationIndex,
-  poolPriceOf,
-  quoteOrder,
-  unrealizedPnl,
-  withdrawableCollateral,
-} from "./engine";
+import type { MarketView, OrderQuoteResult, TraderAccountView } from "./contract";
 import { MARKET_CONFIGS } from "./markets";
-import type { MarketState, PortfolioTab, Position, SectorId, UserFill } from "./types";
+import type { PortfolioTab, Position, SectorId, UserFill } from "./types";
 
 type Props = {
   connected: boolean;
   activeMarketId: SectorId;
   print: Print;
   registry: Protocol[];
-  markets: Record<SectorId, MarketState>;
-  positions: Partial<Record<SectorId, Position>>;
-  collateral: Record<SectorId, number>;
-  userFills: UserFill[];
+  markets: Record<SectorId, MarketView>;
+  accounts: Record<SectorId, TraderAccountView>;
+  userFills: readonly UserFill[];
+  quoteClose: (id: SectorId) => OrderQuoteResult | null;
   onSelectMarket: (id: SectorId) => void;
   onClosePosition: (id: SectorId) => void;
   onOpenCollateral: (id: SectorId, mode: "deposit" | "withdraw") => void;
@@ -40,9 +33,9 @@ export function PortfolioPanel({
   print,
   registry,
   markets,
-  positions,
-  collateral,
+  accounts,
   userFills,
+  quoteClose,
   onSelectMarket,
   onClosePosition,
   onOpenCollateral,
@@ -61,8 +54,14 @@ export function PortfolioPanel({
   );
 
   const openPositions = useMemo(
-    () => (connected ? Object.values(positions).filter((p): p is Position => Boolean(p && p.size > 0)) : []),
-    [connected, positions]
+    () => (
+      connected
+        ? Object.values(accounts)
+          .map(acc => acc.position)
+          .filter((p): p is Position => Boolean(p && p.size > 0))
+        : []
+    ),
+    [connected, accounts]
   );
 
   const activeMarket = markets[activeMarketId];
@@ -73,19 +72,12 @@ export function PortfolioPanel({
     return { list, total };
   }, [print, registry, activeMarketId]);
 
-  const closingPos = closingId ? positions[closingId] : undefined;
+  const closingPos = closingId ? accounts[closingId].position : undefined;
   const closingMarket = closingId ? markets[closingId] : undefined;
   const closingQuote = useMemo(() => {
-    if (!closingPos || !closingMarket || !closingId) return null;
-    return quoteOrder(closingMarket, closingPos, collateral[closingId], {
-      side: closingPos.side === "long" ? "short" : "long",
-      size: closingPos.size,
-      leverage: closingMarket.config.maxLeverage,
-      maxSlippagePct: 10,
-      reduceOnly: true,
-      bypassBand: true,
-    });
-  }, [closingPos, closingMarket, closingId, collateral]);
+    if (!closingId || !closingPos) return null;
+    return quoteClose(closingId);
+  }, [closingId, closingPos, quoteClose]);
 
   useEffect(() => {
     const el = closeDialogRef.current;
@@ -174,10 +166,11 @@ export function PortfolioPanel({
                 <tbody>
                   {openPositions.map(pos => {
                     const m = markets[pos.market];
-                    const pool = poolPriceOf(m);
-                    const upnlIdx = unrealizedPnl(pos, m.dailyIndex);
-                    const liq = liquidationIndex(m, pos, collateral[pos.market]);
-                    const margin = initialMarginOf(pos.size, pos.entryPrice, m.config.maxLeverage);
+                    const acc = accounts[pos.market];
+                    const pool = m.markPrice;
+                    const upnlIdx = acc.unrealizedPnlIndex;
+                    const liq = acc.liquidationIndex;
+                    const margin = acc.initialMargin;
                     return (
                       <tr key={pos.market}>
                         <td>
@@ -349,11 +342,11 @@ export function PortfolioPanel({
                 </thead>
                 <tbody>
                   {MARKET_CONFIGS.map(cfg => {
-                    const m = markets[cfg.id];
-                    const pos = positions[cfg.id];
-                    const col = collateral[cfg.id];
-                    const upnl = pos ? unrealizedPnl(pos, m.dailyIndex) : 0;
-                    const wd = withdrawableCollateral(m, pos, col);
+                    const acc = accounts[cfg.id];
+                    const pos = acc.position;
+                    const col = acc.collateral;
+                    const upnl = acc.unrealizedPnlIndex;
+                    const wd = acc.withdrawable;
                     return (
                       <tr key={cfg.id}>
                         <td>

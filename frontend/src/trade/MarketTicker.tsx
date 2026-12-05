@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { SectorIcon } from "../components/SectorIcon";
 import { compact } from "../lib/format";
-import { fundingRateOf, openInterestUsd, poolPriceOf } from "./engine";
+import type { MarketView } from "./contract";
 import { MARKET_CONFIGS } from "./markets";
-import type { MarketState, SectorId } from "./types";
+import type { SectorId } from "./types";
 
 type Props = {
   activeId: SectorId;
-  markets: Record<SectorId, MarketState>;
+  markets: Record<SectorId, MarketView>;
   onSelect: (id: SectorId) => void;
 };
 
@@ -28,12 +28,12 @@ export function MarketTicker({ activeId, markets, onSelect }: Props) {
   const menuRef = useRef<HTMLDivElement>(null);
 
   const market = markets[activeId];
-  const pool = poolPriceOf(market);
+  const pool = market.markPrice;
   const basis = pool - market.dailyIndex;
   const basisPct = market.dailyIndex > 0 ? basis / market.dailyIndex : 0;
   const idxChange = market.prevDailyIndex > 0 ? (market.dailyIndex - market.prevDailyIndex) / market.prevDailyIndex : 0;
-  const funding = fundingRateOf(market);
-  const oi = openInterestUsd(market);
+  const funding = market.fundingRate;
+  const oi = market.openInterestUsd;
 
   useEffect(() => {
     if (!open) return;
@@ -117,7 +117,7 @@ export function MarketTicker({ activeId, markets, onSelect }: Props) {
             </div>
             {MARKET_CONFIGS.map((cfg, idx) => {
               const m = markets[cfg.id];
-              const p = poolPriceOf(m);
+              const p = m.markPrice;
               const selected = cfg.id === activeId;
               return (
                 <button

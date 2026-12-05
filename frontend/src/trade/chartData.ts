@@ -1,7 +1,21 @@
 import type { AreaData, BusinessDay, LineData, Time, WhitespaceData } from "lightweight-charts";
 import type { Print } from "../lib/data";
+import type { MarketView } from "./contract";
 import { liquidationIndex, poolPriceOf } from "./engine";
 import type { MarketState, Position, SectorId, Side, Timeframe, UserFill } from "./types";
+
+type ChartMarket = MarketView | MarketState;
+
+function markPriceOf(market: ChartMarket): number {
+  return "markPrice" in market ? market.markPrice : poolPriceOf(market);
+}
+
+function markHistoryOf(market: ChartMarket): Map<string, number> {
+  if ("markHistory" in market) {
+    return new Map(market.markHistory.map(p => [p.day, p.mark]));
+  }
+  return new Map(market.poolHistory.map(p => [p.day, p.pool]));
+}
 
 export type PricePoint = {
   day: string;
@@ -41,10 +55,10 @@ const TIMEFRAME_DAYS: Record<Timeframe, number | null> = {
 };
 
 /** Build strictly ascending series arrays for TradingView Lightweight Charts without fabricating gaps. */
-export function buildPriceSeries(print: Print, market: MarketState): PriceSeriesBundle {
+export function buildPriceSeries(print: Print, market: ChartMarket): PriceSeriesBundle {
   const days = Object.keys(print.history).sort();
-  const poolMap = new Map(market.poolHistory.map(p => [p.day, p.pool]));
-  const spotPool = poolPriceOf(market);
+  const poolMap = markHistoryOf(market);
+  const spotPool = markPriceOf(market);
 
   const points: PricePoint[] = [];
   const byDay = new Map<string, PricePoint>();
@@ -108,9 +122,10 @@ export function visibleLogicalRangeForTimeframe(
 
 /** Declarative horizontal reference lines: ±10% band plus open position Entry and Liquidation levels. */
 export function buildChartPriceLines(
-  market: MarketState,
+  market: ChartMarket,
   position: Position | undefined,
-  collateral: number
+  collateral: number,
+  explicitLiqIndex?: number | null
 ): ChartPriceLine[] {
   const lines: ChartPriceLine[] = [];
   const bandPct = Math.round(market.config.priceBand * 100);
@@ -140,7 +155,11 @@ export function buildChartPriceLines(
       kind: position.side === "long" ? "entry-long" : "entry-short",
     });
 
-    const liq = liquidationIndex(market, position, collateral);
+    const liq = explicitLiqIndex !== undefined
+      ? explicitLiqIndex
+      : "markPrice" in market
+        ? null
+        : liquidationIndex(market, position, collateral);
     if (liq != null && Number.isFinite(liq)) {
       lines.push({
         id: "liq",

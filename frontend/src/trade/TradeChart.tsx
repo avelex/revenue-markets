@@ -3,26 +3,36 @@ import { useWidth } from "../components/LineChart";
 import type { Print } from "../lib/data";
 import { shortDate } from "../lib/format";
 import { buildChartPriceLines, buildFillMarkers, buildPriceSeries } from "./chartData";
-import { poolPriceOf, simulateSwap } from "./engine";
+import type { MarketView, OrderQuoteResult, PoolCurveData } from "./contract";
 import { TradingViewPriceChart } from "./TradingViewPriceChart";
-import type { ChartTab, MarketState, OrderQuote, Position, Side, Timeframe, UserFill } from "./types";
+import type { ChartTab, Position, Side, Timeframe, UserFill } from "./types";
 
 const TIMEFRAMES: readonly Timeframe[] = ["14D", "30D", "90D", "1Y"];
-const TABS: readonly { id: ChartTab; label: string }[] = [
-  { id: "price", label: "Price" },
-  { id: "curve", label: "Pool Curve" },
-  { id: "funding", label: "Funding" },
-];
+
+export function visibleChartTabs(hasCurve: boolean): readonly { id: ChartTab; label: string }[] {
+  return hasCurve
+    ? [
+      { id: "price", label: "Price" },
+      { id: "curve", label: "Pool Curve" },
+      { id: "funding", label: "Funding" },
+    ]
+    : [
+      { id: "price", label: "Price" },
+      { id: "funding", label: "Funding" },
+    ];
+}
 
 type Props = {
   print: Print;
-  market: MarketState;
+  market: MarketView;
   position?: Position;
   collateral: number;
+  liquidationIndex: number | null;
   userFills: readonly UserFill[];
   previewSide: Side;
   previewSize: number;
-  previewQuote: OrderQuote | null;
+  previewQuote: OrderQuoteResult | null;
+  poolCurve?: PoolCurveData | null;
 };
 
 function makePath(points: { x: number; y: number | null }[]) {
@@ -56,12 +66,16 @@ export function TradeChart({
   market,
   position,
   collateral,
+  liquidationIndex,
   userFills,
   previewSide,
   previewSize,
   previewQuote,
+  poolCurve,
 }: Props) {
-  const [tab, setTab] = useState<ChartTab>("price");
+  const [selectedTab, setTab] = useState<ChartTab>("price");
+  const tabs = useMemo(() => visibleChartTabs(Boolean(poolCurve)), [poolCurve]);
+  const tab: ChartTab = selectedTab === "curve" && !poolCurve ? "price" : selectedTab;
   const [tf, setTf] = useState<Timeframe>("90D");
   const [resetNonce, setResetNonce] = useState(0);
   const [hoverDay, setHoverDay] = useState<string | null>(null);
@@ -78,11 +92,11 @@ export function TradeChart({
     return () => watch.disconnect();
   }, []);
 
-  const spotPool = poolPriceOf(market);
+  const spotPool = market.markPrice;
   const priceBundle = useMemo(() => buildPriceSeries(print, market), [print, market]);
   const priceLines = useMemo(
-    () => buildChartPriceLines(market, position, collateral),
-    [market, position, collateral]
+    () => buildChartPriceLines(market, position, collateral, liquidationIndex),
+    [market, position, collateral, liquidationIndex]
   );
   const fillMarkers = useMemo(
     () => buildFillMarkers(userFills, market.config.id, priceBundle.lastDay),
@@ -95,38 +109,22 @@ export function TradeChart({
 
   const onTabKey = (e: React.KeyboardEvent, idx: number) => {
     let next = idx;
-    if (e.key === "ArrowRight") next = (idx + 1) % TABS.length;
-    else if (e.key === "ArrowLeft") next = (idx - 1 + TABS.length) % TABS.length;
+    if (e.key === "ArrowRight") next = (idx + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") next = (idx - 1 + tabs.length) % tabs.length;
     else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = TABS.length - 1;
+    else if (e.key === "End") next = tabs.length - 1;
     else return;
     e.preventDefault();
-    setTab(TABS[next].id);
+    setTab(tabs[next].id);
     const el = (e.currentTarget.parentElement?.children[next] as HTMLElement | undefined);
     el?.focus();
   };
 
-  // Pool curve geometry
+  // Optional execution curve geometry (only when the active TradeClient provides poolCurve)
   const curveGeo = useMemo(() => {
-    if (!W) return null;
+    if (!W || !poolCurve) return null;
     const L = 16, R = 64, T = 24, B = 32;
-    const maxStep = market.config.ladderSteps[market.config.ladderSteps.length - 1] * 1.35;
-    const maxQ = Math.max(maxStep, previewSize > 0 ? previewSize * 1.15 : 0);
-    const samples = 60;
-    const buyPts: { q: number; p: number }[] = [];
-    const sellPts: { q: number; p: number }[] = [];
-    for (let i = 0; i <= samples; i++) {
-      const q = (i / samples) * maxQ;
-      if (q === 0) {
-        buyPts.push({ q: 0, p: spotPool });
-        sellPts.push({ q: 0, p: spotPool });
-        continue;
-      }
-      const b = simulateSwap(market.baseReserve, market.quoteReserve, "long", q);
-      if (b) buyPts.push({ q, p: b.postPrice });
-      const s = simulateSwap(market.baseReserve, market.quoteReserve, "short", q);
-      if (s) sellPts.push({ q: -q, p: s.postPrice });
-    }
+    const { maxQ, buyPts, sellPts } = poolCurve;
     const allP = [bandLo, bandHi, market.dailyIndex, spotPool, ...buyPts.map(d => d.p), ...sellPts.map(d => d.p)];
     const minP = Math.min(...allP);
     const maxP = Math.max(...allP);
@@ -135,7 +133,7 @@ export function TradeChart({
     const x = (q: number) => L + ((q + maxQ) / (2 * maxQ || 1)) * (W - L - R);
     const y = (p: number) => T + (H - T - B) * (1 - (p - lo) / (hi - lo || 1));
     return { L, R, T, B, lo, hi, ticks, maxQ, x, y, buyPts, sellPts };
-  }, [W, H, market, spotPool, bandLo, bandHi, previewSize]);
+  }, [W, H, poolCurve, market.dailyIndex, spotPool, bandLo, bandHi]);
 
   // Funding bar chart geometry
   const fundGeo = useMemo(() => {
@@ -171,7 +169,7 @@ export function TradeChart({
     <section className="tr-panel tr-chart-panel" aria-label="Market chart">
       <div className="tr-panel-bar">
         <div className="tr-tabs" role="tablist" aria-label="Chart views">
-          {TABS.map((t, i) => (
+          {tabs.map((t, i) => (
             <button
               key={t.id}
               type="button"
@@ -264,7 +262,7 @@ export function TradeChart({
             </span>
             {previewQuote && previewSize > 0 ? (
               <span className={`tr-ro-item ${previewQuote.valid ? (previewSide === "long" ? "is-long" : "is-short") : "fail"}`}>
-                {`Order ${previewSide === "long" ? "Long" : "Short"} ${previewSize.toFixed(2)} → Post ${previewQuote.postPoolPrice.toFixed(2)} pp`}
+                {`Order ${previewSide === "long" ? "Long" : "Short"} ${previewSize.toFixed(2)} → Post ${previewQuote.postMarkPrice.toFixed(2)} pp`}
               </span>
             ) : (
               <span className="tr-ro-item muted">Enter a size in the order ticket to preview pool impact</span>
@@ -378,7 +376,7 @@ export function TradeChart({
                 {(() => {
                   const signedQ = previewSide === "long" ? previewSize : -previewSize;
                   const px = curveGeo.x(Math.max(-curveGeo.maxQ, Math.min(curveGeo.maxQ, signedQ)));
-                  const py = curveGeo.y(Math.max(curveGeo.lo, Math.min(curveGeo.hi, previewQuote.postPoolPrice)));
+                  const py = curveGeo.y(Math.max(curveGeo.lo, Math.min(curveGeo.hi, previewQuote.postMarkPrice)));
                   return (
                     <>
                       <line x1={px} x2={px} y1={curveGeo.T} y2={H - curveGeo.B} stroke="var(--ink)" strokeOpacity={0.4} strokeDasharray="2 3" />

@@ -1,22 +1,22 @@
 import { useRef, useState } from "react";
 import { usd } from "../lib/format";
+import type { MarketView, OrderQuoteResult, TraderAccountView } from "./contract";
 import { CONTRACT_USD } from "./markets";
-import { maxOrderContracts, poolPriceOf, unrealizedPnl, withdrawableCollateral } from "./engine";
-import type { MarketState, OrderQuote, Position, Side } from "./types";
+import type { Side } from "./types";
 
 const SLIPPAGES = [0.5, 1.0, 2.0, 5.0] as const;
 
 type Props = {
   connected: boolean;
-  market: MarketState;
-  position: Position | undefined;
-  collateral: number;
+  market: MarketView;
+  account: TraderAccountView;
   side: Side;
   sizeInput: string;
   leverage: number;
   maxSlippage: number;
   reduceOnly: boolean;
-  quote: OrderQuote | null;
+  quote: OrderQuoteResult | null;
+  onMaxOrderContracts: () => number;
   onSideChange: (s: Side) => void;
   onSizeInputChange: (val: string) => void;
   onLeverageChange: (lev: number) => void;
@@ -35,14 +35,14 @@ function signedUsd(v: number) {
 export function OrderTicket({
   connected,
   market,
-  position,
-  collateral,
+  account,
   side,
   sizeInput,
   leverage,
   maxSlippage,
   reduceOnly,
   quote,
+  onMaxOrderContracts,
   onSideChange,
   onSizeInputChange,
   onLeverageChange,
@@ -56,15 +56,12 @@ export function OrderTicket({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [usdDraft, setUsdDraft] = useState<string | null>(null);
 
-  const spotPool = poolPriceOf(market);
+  const { position, collateral, unrealizedPnlIndex: upnlIndex, equity, withdrawable } = account;
+  const spotPool = market.markPrice;
   const parsedSize = Number(sizeInput);
   const validSize = Number.isFinite(parsedSize) && parsedSize > 0 ? parsedSize : 0;
   const computedUsd = validSize > 0 ? (validSize * CONTRACT_USD * spotPool).toFixed(0) : "";
   const shownUsd = usdDraft !== null ? usdDraft : computedUsd;
-
-  const upnlIndex = position ? unrealizedPnl(position, market.dailyIndex) : 0;
-  const equity = collateral + upnlIndex;
-  const withdrawable = withdrawableCollateral(market, position, collateral);
 
   const handleSizeChange = (val: string) => {
     setUsdDraft(null);
@@ -85,8 +82,7 @@ export function OrderTicket({
   };
 
   const applyPct = (pct: number) => {
-    const baseCollateral = connected ? collateral : 15000;
-    const maxContracts = maxOrderContracts(market, position, baseCollateral, side, leverage, reduceOnly);
+    const maxContracts = onMaxOrderContracts();
     const picked = Math.floor(maxContracts * pct * 100) / 100;
     setUsdDraft(null);
     setSubmitError(null);

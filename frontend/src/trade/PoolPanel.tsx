@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { compact, int } from "../lib/format";
-import { buildPoolLadder, poolPriceOf } from "./engine";
-import type { MarketState, PoolTab, Side } from "./types";
+import type { DepthSnapshot, MarketView } from "./contract";
+import type { PoolTab, Side } from "./types";
 
 const TABS: readonly { id: PoolTab; label: string }[] = [
   { id: "ladder", label: "Pool Ladder" },
@@ -9,16 +9,15 @@ const TABS: readonly { id: PoolTab; label: string }[] = [
 ];
 
 type Props = {
-  market: MarketState;
+  market: MarketView;
+  depth: DepthSnapshot;
   onSelectTier: (side: Side, size: number) => void;
 };
 
-export function PoolPanel({ market, onSelectTier }: Props) {
+export function PoolPanel({ market, depth, onSelectTier }: Props) {
   const [tab, setTab] = useState<PoolTab>("ladder");
-  const { asks, bids } = useMemo(() => buildPoolLadder(market), [market]);
-  const spotPool = poolPriceOf(market);
-  const bandLo = market.dailyIndex * (1 - market.config.priceBand);
-  const bandHi = market.dailyIndex * (1 + market.config.priceBand);
+  const { asks, bids, markPrice, indexPrice, bandLo, bandHi } = depth;
+  const bandPct = Math.round(market.config.priceBand * 100);
   const maxNotional = Math.max(1, ...asks.map(a => a.notional), ...bids.map(b => b.notional));
 
   const onTabKey = (e: React.KeyboardEvent, idx: number) => {
@@ -96,11 +95,11 @@ export function PoolPanel({ market, onSelectTier }: Props) {
 
           <div className="tr-ladder-mid">
             <div className="tr-ladder-mid-row">
-              <span className="mono tr-ladder-spot">{`${spotPool.toFixed(2)} pp`}</span>
-              <span className="mono small muted">{`Index ${market.dailyIndex.toFixed(2)} pp`}</span>
+              <span className="mono tr-ladder-spot">{`${markPrice.toFixed(2)} pp`}</span>
+              <span className="mono small muted">{`Index ${indexPrice.toFixed(2)} pp`}</span>
             </div>
             <div className="tr-ladder-band mono muted">
-              {`±10% band: ${bandLo.toFixed(2)} – ${bandHi.toFixed(2)} pp`}
+              {`±${bandPct}% band: ${bandLo.toFixed(2)} – ${bandHi.toFixed(2)} pp`}
             </div>
           </div>
 
@@ -128,7 +127,7 @@ export function PoolPanel({ market, onSelectTier }: Props) {
             })}
           </div>
           <p className="tr-ladder-note muted">
-            Select a tier to fill the order ticket. Virtual pool fills immediately with no order book.
+            Select a tier to prefill the order ticket. Orders execute immediately within your slippage limit.
           </p>
         </div>
       )}

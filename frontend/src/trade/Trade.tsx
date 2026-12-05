@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useSearchParams } from "react-router";
 import { DAY } from "../config";
 import { Fail } from "../components/Fail";
@@ -6,21 +6,16 @@ import { SectorSprite } from "../components/SectorIcon";
 import { json, useLoaded, type Board, type Print, type Protocol } from "../lib/data";
 import { usd } from "../lib/format";
 import { CollateralDialog } from "./CollateralDialog";
-import {
-  depositCollateral,
-  executeOrder,
-  quoteOrder,
-  withdrawCollateral,
-  withdrawableCollateral,
-} from "./engine";
-import { createInitialStore, isSectorId, MOCK_WALLET_ADDRESS } from "./markets";
+import type { OrderQuoteResult, TradeClient } from "./contract";
+import { isSectorId, MOCK_WALLET_ADDRESS } from "./markets";
 import { MarketTicker } from "./MarketTicker";
+import { createMockTradeClient } from "./mockClient";
 import { OrderTicket } from "./OrderTicket";
 import { PoolPanel } from "./PoolPanel";
 import { PortfolioPanel } from "./PortfolioPanel";
 import { TradeChart } from "./TradeChart";
 import { TradeHeader } from "./TradeHeader";
-import type { SectorId, Side, TradeStore } from "./types";
+import type { SectorId, Side } from "./types";
 
 let boardLoad: Promise<Board> | undefined;
 function loadBoard() {
@@ -35,19 +30,33 @@ function nowTime() {
   return new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
-function TradeWorkspace({ print, registry }: { print: Print; registry: Protocol[] }) {
+export function TradeWorkspace({
+  print,
+  registry,
+  client: injectedClient,
+}: {
+  print: Print;
+  registry: Protocol[];
+  client?: TradeClient;
+}) {
   const [searchParams, setSearchParams] = useSearchParams();
   const paramMarket = searchParams.get("market")?.toUpperCase();
   const initialMarket: SectorId = isSectorId(paramMarket) ? paramMarket : "APPS";
 
-  const [store, setStore] = useState<TradeStore>(() => createInitialStore(print));
+  const [ownedClient] = useState<TradeClient>(() => injectedClient ?? createMockTradeClient(print));
+  const client = injectedClient ?? ownedClient;
+  const version = useSyncExternalStore(
+    cb => client.subscribe(cb),
+    () => client.getVersion()
+  );
+
   const [activeId, setActiveId] = useState<SectorId>(initialMarket);
   const [menu, setMenu] = useState(false);
 
   // Order ticket state
   const [side, setSide] = useState<Side>("long");
   const [sizeInput, setSizeInput] = useState("");
-  const [leverage, setLeverage] = useState<number>(store.markets[initialMarket].config.maxLeverage);
+  const [leverage, setLeverage] = useState<number>(() => client.getMarket(initialMarket).config.maxLeverage);
   const [maxSlippage, setMaxSlippage] = useState<number>(1.0);
   const [reduceOnly, setReduceOnly] = useState(false);
 
@@ -72,53 +81,88 @@ function TradeWorkspace({ print, registry }: { print: Print; registry: Protocol[
     return () => { document.title = prev; };
   }, [activeId]);
 
+  const wallet = useMemo(() => client.getWallet(), [client, version]);
+  const markets = useMemo(() => client.getMarkets(), [client, version]);
+  const accounts = useMemo(() => client.getAllTraderAccounts(), [client, version]);
+  const userFills = useMemo(() => client.getUserFills(), [client, version]);
+
   useEffect(() => {
     if (isSectorId(paramMarket) && paramMarket !== activeId) {
       setActiveId(paramMarket);
-      setLeverage(l => Math.min(l, store.markets[paramMarket].config.maxLeverage));
+      setLeverage(l => Math.min(l, markets[paramMarket].config.maxLeverage));
     }
-  }, [paramMarket, activeId, store.markets]);
+  }, [paramMarket, activeId, markets]);
 
   const selectMarket = (id: SectorId) => {
     setActiveId(id);
-    setLeverage(l => Math.min(l, store.markets[id].config.maxLeverage));
+    setLeverage(l => Math.min(l, markets[id].config.maxLeverage));
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set("market", id);
     setSearchParams(nextParams, { replace: true });
     setStatusMsg(`Switched to ${id}-PERP.`);
   };
 
-  const activeMarket = store.markets[activeId];
-  const activePosition = store.positions[activeId];
-  const activeCollateral = store.collateral[activeId];
+  const activeMarket = markets[activeId];
+  const activeAccount = accounts[activeId];
   const parsedSize = Number(sizeInput);
   const effectiveSize = Number.isFinite(parsedSize) && parsedSize > 0 ? parsedSize : 0;
 
+  const activeDepth = useMemo(() => client.getDepth(activeId), [client, activeId, version]);
+  const activePoolCurve = useMemo(
+    () => (client.getPoolCurve ? client.getPoolCurve(activeId, effectiveSize) : null),
+    [client, activeId, effectiveSize, version]
+  );
+
   const previewQuote = useMemo(() => {
     if (effectiveSize <= 0) return null;
-    const baseCollateral = store.connected ? activeCollateral : 15000;
-    return quoteOrder(activeMarket, store.connected ? activePosition : undefined, baseCollateral, {
-      side,
-      size: effectiveSize,
-      leverage,
-      maxSlippagePct: maxSlippage,
-      reduceOnly,
+    const override = wallet.connected
+      ? undefined
+      : { collateral: 15000, position: undefined };
+    return client.quoteOrder(
+      activeId,
+      {
+        side,
+        size: effectiveSize,
+        leverage,
+        maxSlippagePct: maxSlippage,
+        reduceOnly,
+      },
+      override
+    );
+  }, [client, activeId, wallet.connected, side, effectiveSize, leverage, maxSlippage, reduceOnly, version]);
+
+  const quoteClose = useCallback((id: SectorId): OrderQuoteResult | null => {
+    const pos = client.getTraderAccount(id).position;
+    if (!pos) return null;
+    const m = client.getMarket(id);
+    return client.quoteOrder(id, {
+      side: pos.side === "long" ? "short" : "long",
+      size: pos.size,
+      leverage: m.config.maxLeverage,
+      maxSlippagePct: 10,
+      reduceOnly: true,
+      bypassBand: true,
     });
-  }, [activeMarket, activePosition, activeCollateral, store.connected, side, effectiveSize, leverage, maxSlippage, reduceOnly]);
+  }, [client, version]);
 
   const handleConnect = () => {
-    setStore(s => ({ ...s, connected: true }));
-    setStatusMsg(`Connected mock devnet wallet (${MOCK_WALLET_ADDRESS.slice(0, 4)}…${MOCK_WALLET_ADDRESS.slice(-4)}).`);
+    client.connect();
+    const addr = client.getWallet().address;
+    setStatusMsg(`Connected mock devnet wallet (${addr.slice(0, 4)}…${addr.slice(-4)}).`);
   };
 
   const handleDisconnect = () => {
-    setStore(s => ({ ...s, connected: false }));
+    client.disconnect();
     setStatusMsg("Disconnected mock wallet.");
   };
 
+  const handleMaxOrderContracts = () => {
+    const previewCol = wallet.connected ? activeAccount.collateral : 15000;
+    return client.maxOrderSize(activeId, side, leverage, reduceOnly, previewCol);
+  };
+
   const handleSubmitOrder = (): string | null => {
-    const res = executeOrder(
-      store,
+    const res = client.placeOrder(
       activeId,
       { side, size: effectiveSize, leverage, maxSlippagePct: maxSlippage, reduceOnly },
       nowTime()
@@ -126,7 +170,6 @@ function TradeWorkspace({ print, registry }: { print: Print; registry: Protocol[
     if (!res.quote.valid) {
       return res.quote.error ?? "Order could not be filled.";
     }
-    setStore(res.store);
     setSizeInput("");
     setReduceOnly(false);
     setStatusMsg(
@@ -136,16 +179,15 @@ function TradeWorkspace({ print, registry }: { print: Print; registry: Protocol[
   };
 
   const handleClosePosition = (id: SectorId) => {
-    const pos = store.positions[id];
+    const pos = client.getTraderAccount(id).position;
     if (!pos) return;
     const closeSide: Side = pos.side === "long" ? "short" : "long";
-    const res = executeOrder(
-      store,
+    const res = client.placeOrder(
       id,
       {
         side: closeSide,
         size: pos.size,
-        leverage: store.markets[id].config.maxLeverage,
+        leverage: client.getMarket(id).config.maxLeverage,
         maxSlippagePct: 10,
         reduceOnly: true,
         bypassBand: true,
@@ -156,7 +198,6 @@ function TradeWorkspace({ print, registry }: { print: Print; registry: Protocol[
       setStatusMsg(res.quote.error ?? "Position could not be closed.");
       return;
     }
-    setStore(res.store);
     const netPnl = (res.quote.realizedPnl ?? 0) - res.quote.fee;
     setStatusMsg(
       `Closed ${id} ${pos.side} at ${res.quote.fillPrice.toFixed(2)} pp (net ${netPnl >= 0 ? "+" : "−"}${usd(Math.abs(netPnl))}).`
@@ -172,11 +213,11 @@ function TradeWorkspace({ print, registry }: { print: Print; registry: Protocol[
 
   const handleCollateralSubmit = (mode: "deposit" | "withdraw", amount: number): string | null => {
     const targetId = colDialog.marketId;
+    const ts = nowTime();
     const res = mode === "deposit"
-      ? depositCollateral(store, targetId, amount)
-      : withdrawCollateral(store, targetId, amount);
-    if (res.error) return res.error;
-    setStore(res.store);
+      ? client.depositCollateral(targetId, amount, ts)
+      : client.withdrawCollateral(targetId, amount, ts);
+    if (!res.ok) return res.error ?? "Transfer could not be completed.";
     setStatusMsg(
       mode === "deposit"
         ? `Deposited ${usd(amount)} USDC into ${targetId} isolated margin.`
@@ -185,17 +226,15 @@ function TradeWorkspace({ print, registry }: { print: Print; registry: Protocol[
     return null;
   };
 
-  const dialogMarket = store.markets[colDialog.marketId];
-  const dialogCol = store.collateral[colDialog.marketId];
-  const dialogWithdrawable = withdrawableCollateral(dialogMarket, store.positions[colDialog.marketId], dialogCol);
+  const dialogAccount = accounts[colDialog.marketId];
 
   return (
     <div className="tr-page">
       <SectorSprite />
       <TradeHeader
-        connected={store.connected}
-        walletAddress={store.walletAddress}
-        walletUsdc={store.walletUsdc}
+        connected={wallet.connected}
+        walletAddress={wallet.address}
+        walletUsdc={wallet.usdcBalance}
         menu={menu}
         setMenu={setMenu}
         onConnect={handleConnect}
@@ -207,7 +246,7 @@ function TradeWorkspace({ print, registry }: { print: Print; registry: Protocol[
           {`${activeId} perpetual trading terminal`}
         </h1>
 
-        <MarketTicker activeId={activeId} markets={store.markets} onSelect={selectMarket} />
+        <MarketTicker activeId={activeId} markets={markets} onSelect={selectMarket} />
 
         <div className="tr-workspace">
           <div className="tr-left-col">
@@ -215,25 +254,27 @@ function TradeWorkspace({ print, registry }: { print: Print; registry: Protocol[
               <TradeChart
                 print={print}
                 market={activeMarket}
-                position={store.connected ? activePosition : undefined}
-                collateral={store.connected ? activeCollateral : 0}
-                userFills={store.connected ? store.userFills : []}
+                position={wallet.connected ? activeAccount.position : undefined}
+                collateral={wallet.connected ? activeAccount.collateral : 0}
+                liquidationIndex={wallet.connected ? activeAccount.liquidationIndex : null}
+                userFills={wallet.connected ? userFills : []}
                 previewSide={side}
                 previewSize={effectiveSize}
                 previewQuote={previewQuote}
+                poolCurve={activePoolCurve}
               />
-              <PoolPanel market={activeMarket} onSelectTier={handleSelectTier} />
+              <PoolPanel market={activeMarket} depth={activeDepth} onSelectTier={handleSelectTier} />
             </div>
 
             <PortfolioPanel
-              connected={store.connected}
+              connected={wallet.connected}
               activeMarketId={activeId}
               print={print}
               registry={registry}
-              markets={store.markets}
-              positions={store.positions}
-              collateral={store.collateral}
-              userFills={store.userFills}
+              markets={markets}
+              accounts={accounts}
+              userFills={userFills}
+              quoteClose={quoteClose}
               onSelectMarket={selectMarket}
               onClosePosition={handleClosePosition}
               onOpenCollateral={(marketId, mode) => setColDialog({ open: true, marketId, mode })}
@@ -242,16 +283,16 @@ function TradeWorkspace({ print, registry }: { print: Print; registry: Protocol[
           </div>
 
           <OrderTicket
-            connected={store.connected}
+            connected={wallet.connected}
             market={activeMarket}
-            position={activePosition}
-            collateral={activeCollateral}
+            account={activeAccount}
             side={side}
             sizeInput={sizeInput}
             leverage={leverage}
             maxSlippage={maxSlippage}
             reduceOnly={reduceOnly}
             quote={previewQuote}
+            onMaxOrderContracts={handleMaxOrderContracts}
             onSideChange={setSide}
             onSizeInputChange={setSizeInput}
             onLeverageChange={setLeverage}
@@ -280,9 +321,9 @@ function TradeWorkspace({ print, registry }: { print: Print; registry: Protocol[
         open={colDialog.open}
         initialMode={colDialog.mode}
         marketId={colDialog.marketId}
-        walletUsdc={store.walletUsdc}
-        collateral={dialogCol}
-        withdrawable={dialogWithdrawable}
+        walletUsdc={wallet.usdcBalance}
+        collateral={dialogAccount.collateral}
+        withdrawable={dialogAccount.withdrawable}
         onClose={() => setColDialog(d => ({ ...d, open: false }))}
         onSubmit={handleCollateralSubmit}
       />

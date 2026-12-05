@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Print } from "../lib/data";
 import { createInitialStore } from "./markets";
+import { createMockTradeClient } from "./mockClient";
 import {
   buildChartPriceLines,
   buildFillMarkers,
@@ -8,6 +9,7 @@ import {
   formatCrosshairDay,
   visibleLogicalRangeForTimeframe,
 } from "./chartData";
+import { visibleChartTabs } from "./TradeChart";
 import type { Position, UserFill } from "./types";
 
 function makePrint(days: string[], missingDay?: string): Print {
@@ -123,5 +125,25 @@ describe("TradingView chart data helpers", () => {
     expect(formatCrosshairDay("2026-11-30")).toBe("2026-11-30");
     expect(formatCrosshairDay({ year: 2026, month: 3, day: 5 })).toBe("2026-03-05");
     expect(formatCrosshairDay(undefined)).toBeNull();
+  });
+
+  test("buildPriceSeries and buildChartPriceLines work with venue-agnostic MarketView", () => {
+    const print = makePrint(["2026-11-29", "2026-11-30"]);
+    const client = createMockTradeClient(print);
+    const market = client.getMarket("APPS");
+    const bundle = buildPriceSeries(print, market);
+
+    expect(bundle.hasIndexData).toBe(true);
+    expect(bundle.byDay.get("2026-11-30")?.poolVal).toBeCloseTo(market.markPrice, 6);
+
+    const pos: Position = { market: "APPS", side: "long", size: 0.5, entryPrice: 31.0, openedAt: "12:00" };
+    const lines = buildChartPriceLines(market, pos, 10000, 11.5);
+    expect(lines.map(l => l.id)).toEqual(["band-hi", "band-lo", "entry", "liq"]);
+    expect(lines[3].price).toBe(11.5);
+  });
+
+  test("visibleChartTabs gates Pool Curve on optional venue capability", () => {
+    expect(visibleChartTabs(true).map(t => t.id)).toEqual(["price", "curve", "funding"]);
+    expect(visibleChartTabs(false).map(t => t.id)).toEqual(["price", "funding"]);
   });
 });
