@@ -1,7 +1,9 @@
+import { useRef, type ReactNode } from "react";
 import { Link } from "react-router";
-import { WINDOW } from "../config";
-import type { Board, Loaded } from "../lib/data";
-import { millions, plural, sum } from "../lib/format";
+import { HERO, WINDOW } from "../config";
+import { useWidth } from "../components/LineChart";
+import { displayName, sectorsOf, type Board, type Loaded, type Print, type Protocol } from "../lib/data";
+import { millions, plural, pp, sum } from "../lib/format";
 
 function indexFactOf(data: Loaded<Board>): string | null {
   if (data.status !== "ready") return null;
@@ -13,37 +15,104 @@ function indexFactOf(data: Loaded<Board>): string | null {
   return `${sectorCount} ${plural(sectorCount, "sector", "sectors")} · ${registered.length} ${plural(registered.length, "protocol", "protocols")} · ${millions(total)} / ${WINDOW}d`;
 }
 
-// Line drawings for the instrument posters (stroke only, drawn in the poster's ink)
-const POSTER_ICONS = {
-  index: (
-    <svg className="poster-icon" width="96" height="72" viewBox="0 0 96 72" fill="none" aria-hidden="true">
-      <path d="M4 68h88" />
-      <path d="M10 68V52l10-3v19M30 68V44l10-3v27M50 68V33l10-3v38M70 68V18l10-3v53" />
-      <path d="M8 40 L36 26 L52 30 L84 6" strokeDasharray="2 5" />
-      <path d="M76 6h8v8" />
-    </svg>
-  ),
-  perps: (
-    <svg className="poster-icon" width="96" height="72" viewBox="0 0 96 72" fill="none" aria-hidden="true">
-      <path d="M6 56 L22 30 L34 44 L50 14 L62 34 L76 20 L90 40" />
-      <path d="M50 14V2M44 8l6-6 6 6" />
-      <path d="M62 34v28M56 56l6 6 6-6" />
-      <path d="M6 66h84" strokeDasharray="2 5" />
-    </svg>
-  ),
-  oracle: (
-    <svg className="poster-icon" width="96" height="72" viewBox="0 0 96 72" fill="none" aria-hidden="true">
-      <circle cx="48" cy="36" r="6" />
-      <circle cx="48" cy="36" r="16" strokeDasharray="20 6" />
-      <circle cx="48" cy="36" r="26" strokeDasharray="34 8" />
-      <circle cx="48" cy="36" r="34" strokeDasharray="2 5" />
-      <path d="M54 36h40M88 30l6 6-6 6" />
-    </svg>
-  ),
+// Poster visuals: each instrument drawn from the published daily index, at the measured width of its slot
+// (one SVG unit is one CSS pixel). While the files load, or when they fail, the slot stays empty at its size.
+const VIS_H = 88;
+const MONO = "var(--mono)";
+const clip = (s: string, chars: number) => (s.length > chars ? `${s.slice(0, Math.max(1, chars - 1))}…` : s);
+
+function Slot({ draw }: { draw: ((w: number) => ReactNode) | null }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const w = useWidth(ref);
+  return (
+    <div ref={ref} className="poster-vis" aria-hidden="true">
+      {draw && w > 0 && <svg width={w} height={VIS_H} viewBox={`0 0 ${w} ${VIS_H}`}>{draw(w)}</svg>}
+    </div>
+  );
+}
+
+// Revenue Index: the sectors of the daily index as one bar, HERO in full ink
+const shareBar = (print: Print) => (w: number) => {
+  const sectors = sectorsOf(print);
+  const total = sum(sectors.map(([, v]) => v)) || 1;
+  let x = 0;
+  const parts = sectors.map(([s, v], i) => {
+    const sw = (v / total) * w, at = x;
+    x += sw;
+    const on = s === HERO;
+    return (
+      <g key={s}>
+        <rect x={at} y={26} width={Math.max(sw - (sw > 3 ? 1.5 : 0), 0.5)} height={30} fill="currentColor" fillOpacity={on ? 1 : Math.max(0.36 - i * 0.03, 0.12)} />
+        {sw >= s.length * 6.2 + 6 && (
+          <text x={at} y={74} fontSize={10} fontWeight={on ? 600 : 500} fillOpacity={on ? 1 : 0.7} fill="currentColor">{s}</text>
+        )}
+      </g>
+    );
+  });
+  return (
+    <>
+      <text x={0} y={14} fontSize={12} fontWeight={600} fill="currentColor">{`${HERO} ${pp(print.index[HERO])} pp`}</text>
+      {parts}
+    </>
+  );
+};
+
+// Perpetual Markets: a still ticket of the HERO market, its index over the window
+const ticket = (print: Print) => (w: number) => {
+  const days = Object.keys(print.history).filter(d => d <= print.data_day).sort().slice(-WINDOW);
+  const vals = days.map(d => print.history[d]?.[HERO] ?? null);
+  const nums = vals.filter((v): v is number => v != null);
+  const lo = Math.min(...nums), hi = Math.max(...nums), span = hi - lo || 1;
+  const x = (i: number) => 12 + (i / Math.max(vals.length - 1, 1)) * (w - 24);
+  const y = (v: number) => 50 - ((v - lo) / span) * 20;
+  let d = "", pen = false;
+  vals.forEach((v, i) => { if (v != null) d += `${pen ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; pen = v != null; });
+  const half = (w - 30) / 2;
+  return (
+    <>
+      <rect x={0.75} y={0.75} width={w - 1.5} height={VIS_H - 1.5} rx={2} fill="none" stroke="currentColor" strokeWidth={1.5} />
+      <text x={12} y={20} fontSize={12} fontWeight={600} fill="currentColor">{`${HERO}-PERP`}</text>
+      <text x={w - 12} y={20} fontSize={10} fontWeight={500} textAnchor="end" fill="currentColor" fillOpacity={0.7}>{`${WINDOW}D INDEX`}</text>
+      {nums.length > 1 && <path d={d} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />}
+      <rect x={12} y={60} width={half} height={18} rx={2} fill="currentColor" />
+      <text x={12 + half / 2} y={73} fontSize={10} fontWeight={600} textAnchor="middle" fill="var(--poster)">LONG</text>
+      <rect x={18 + half + 0.75} y={60.75} width={half - 1.5} height={16.5} rx={2} fill="none" stroke="currentColor" strokeWidth={1.5} />
+      <text x={18 + half + half / 2} y={73} fontSize={10} fontWeight={600} textAnchor="middle" fill="currentColor">SHORT</text>
+    </>
+  );
+};
+
+// Revenue Oracle: the largest protocols feed the daily index, which feeds its consumers
+const USES = ["Perps", "Predictions", "Vaults"];
+const feed = (print: Print, registry: Protocol[]) => (w: number) => {
+  const rev = (id: string) => Number(print.window_revenue[id]) || 0;
+  const top = registry.filter(p => p.id in print.window_revenue).sort((a, b) => rev(b.id) - rev(a.id)).slice(0, 3);
+  // the consumers' labels set the right edge; the index sits midway, so the protocol names take what is left
+  const rx = w - Math.max(...USES.map(u => u.length)) * 6.1 - 12, lx = rx - 92, cx = (lx + rx) / 2, cy = VIS_H / 2, pw = 52;
+  const ys = [14, cy, VIS_H - 14];
+  const curve = (x0: number, y0: number, x1: number, y1: number) => `M${x0} ${y0}C${(x0 + x1) / 2} ${y0} ${(x0 + x1) / 2} ${y1} ${x1} ${y1}`;
+  const chars = Math.floor((lx - 10) / 6.1);
+  return (
+    <>
+      {ys.map((y, i) => (
+        <g key={i}>
+          <path d={curve(lx, y, cx - pw / 2, cy)} fill="none" stroke="currentColor" strokeWidth={1.25} strokeOpacity={0.55} />
+          <path d={curve(cx + pw / 2, cy, rx, y)} fill="none" stroke="currentColor" strokeWidth={1.25} strokeOpacity={0.55} />
+          <circle cx={lx} cy={y} r={3} fill="currentColor" />
+          <circle cx={rx} cy={y} r={3} fill="currentColor" />
+          {top[i] && <text x={lx - 8} y={y + 3.5} fontSize={10} fontWeight={500} textAnchor="end" fill="currentColor">{clip(displayName(top[i]), chars)}</text>}
+          <text x={rx + 8} y={y + 3.5} fontSize={10} fontWeight={500} fill="currentColor">{USES[i]}</text>
+        </g>
+      ))}
+      <rect x={cx - pw / 2} y={cy - 11} width={pw} height={22} rx={2} fill="currentColor" />
+      <text x={cx} y={cy + 3.5} fontSize={10} fontWeight={600} textAnchor="middle" fill="var(--poster)">INDEX</text>
+    </>
+  );
 };
 
 export function Products({ data }: { data: Loaded<Board> }) {
   const indexFact = indexFactOf(data);
+  const board = data.status === "ready" ? data.data : null;
 
   return (
     <section id="products" className="surface">
@@ -60,9 +129,8 @@ export function Products({ data }: { data: Loaded<Board> }) {
             <div className="product-body">
               <div className="poster-top">
                 <p className="product-role mono">01 / BENCHMARK</p>
-                <span className="poster-side mono" aria-hidden="true">Solana revenue markets</span>
               </div>
-              {POSTER_ICONS.index}
+              <Slot draw={board && shareBar(board[0])} />
               <h3>Revenue Index</h3>
               <p className="product-desc">
                 Daily share of protocol revenue across major Solana sectors over a {WINDOW}-day window, computed from public chain data.
@@ -80,9 +148,8 @@ export function Products({ data }: { data: Loaded<Board> }) {
             <div className="product-body">
               <div className="poster-top">
                 <p className="product-role mono">02 / TRADING</p>
-                <span className="poster-side mono" aria-hidden="true">Solana revenue markets</span>
               </div>
-              {POSTER_ICONS.perps}
+              <Slot draw={board && ticket(board[0])} />
               <h3>Perpetual Markets</h3>
               <p className="product-desc">
                 Go long or short a sector's share of Solana revenue without token emissions or market beta. Funding and liquidations anchor to the daily index.
@@ -100,9 +167,8 @@ export function Products({ data }: { data: Loaded<Board> }) {
             <div className="product-body">
               <div className="poster-top">
                 <p className="product-role mono">03 / INFRASTRUCTURE</p>
-                <span className="poster-side mono" aria-hidden="true">Solana revenue markets</span>
               </div>
-              {POSTER_ICONS.oracle}
+              <Slot draw={board && feed(board[0], board[1])} />
               <h3>Revenue Oracle</h3>
               <p className="product-desc">
                 Immutable daily index published on Solana with verifiable commitments over revenue records. An open settlement feed for perps, prediction markets, and vaults.

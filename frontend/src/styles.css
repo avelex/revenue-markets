@@ -678,7 +678,7 @@ html.m-enter #hero[data-enter] .hero-ground { animation: hero-bg-in 900ms var(--
   gap: 20px;
 }
 
-/* Instrument posters: flat colour, ink type, a line drawing, a dotted rule */
+/* Instrument posters: flat colour, ink type, a visual drawn from the daily index, a dotted rule */
 .product-card {
   --poster: var(--poster-index);
   min-width: 0;
@@ -718,26 +718,13 @@ html.m-enter #hero[data-enter] .hero-ground { animation: hero-bg-in 900ms var(--
   max-width: none;
 }
 
-.poster-side {
-  position: absolute;
-  top: 24px;
-  right: 22px;
-  writing-mode: vertical-rl;
-  font-size: 0.625rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  opacity: 0.7;
-}
-
-.poster-icon {
-  display: block;
+.poster-vis {
+  height: 88px;
   margin-bottom: 32px;
-  stroke: var(--poster-ink);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  color: var(--poster-ink);
 }
+.poster-vis svg { display: block; overflow: visible; }
+.poster-vis text { font-family: var(--mono); letter-spacing: 0.02em; }
 
 .product-card h3 {
   margin: 0 0 12px;
@@ -1472,7 +1459,6 @@ footer.closing > .wrap {
   .actions .btn-primary { width: 100%; }
 
   #products .section-head { margin-bottom: 24px; }
-  .poster-side { display: none; }
   .products-grid { grid-template-columns: 1fr; gap: 16px; }
   /* two phone screens: the posters stretch to fill them, so the next heading never peeks in */
   #products { min-height: 200svh; display: flex; flex-direction: column; }
@@ -1481,7 +1467,7 @@ footer.closing > .wrap {
   .tape-head { gap: 6px 12px; justify-content: flex-start; }
   .product-card { padding: 18px; gap: 16px; min-height: 0; }
   .poster-top { margin-bottom: 14px; }
-  .poster-icon { margin-bottom: 14px; width: 72px; height: 54px; }
+  .poster-vis { margin-bottom: 16px; }
 
   /* Phone section heights: grow cleanly on narrow phones so nothing collides */
   #calc { height: auto; min-height: 100svh; }
