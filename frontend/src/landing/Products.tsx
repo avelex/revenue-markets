@@ -120,7 +120,7 @@ export function Products({ data }: { data: Loaded<Board> }) {
         <div className="section-head">
           <h2>One revenue layer, three instruments</h2>
           <p className="muted">
-            Major Solana protocols earn tens of millions a month. REM turns that cash flow into a daily benchmark, a perpetual market, and an open settlement feed.
+            Major Solana protocols earn tens of millions a month. REM turns that cash flow into a Revenue Index, Perpetual Markets, and a Revenue Oracle.
           </p>
         </div>
 
@@ -156,7 +156,7 @@ export function Products({ data }: { data: Loaded<Board> }) {
               </p>
             </div>
             <div className="product-foot">
-              <p className="product-meta mono">Long / short · Daily funding · Index-settled</p>
+              <p className="product-meta mono">Long / short · Daily funding · Liquidation at the index</p>
               <Link className="product-link" to="/trade">
                 Start trading <span aria-hidden="true">→</span>
               </Link>
@@ -171,11 +171,11 @@ export function Products({ data }: { data: Loaded<Board> }) {
               <Slot draw={board && feed(board[0], board[1])} />
               <h3>Revenue Oracle</h3>
               <p className="product-desc">
-                Immutable daily index published on Solana with verifiable commitments over revenue records. An open settlement feed for perps, prediction markets, and vaults.
+                The daily index, written to Solana devnet once a day with a commitment to every revenue record. An open feed for perps, prediction markets, and vaults.
               </p>
             </div>
             <div className="product-foot">
-              <p className="product-meta mono">Daily on-chain feed · Tx-verifiable · Open</p>
+              <p className="product-meta mono">Daily on-chain feed · Checkable to the transaction · Open</p>
               <a className="product-link" href="#verify">
                 Verify records <span aria-hidden="true">→</span>
               </a>

@@ -11,6 +11,7 @@
   --muted: #b0a99f;
   --rule: #2b2620;
   --rule-strong: #4a4238;
+  --control-border: #756b5f; /* the edge of a control: 3:1 on ground and surface, where --rule-strong is 2:1 */
 
   --accent: #c9a45a;
   --accent-hover: #d8b876;
@@ -287,7 +288,7 @@ header nav a[aria-current] { color: var(--ink); text-decoration: underline; }
   padding: 0 12px;
   background: transparent;
   color: var(--ink);
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius);
   font: 500 0.875rem var(--sans);
   cursor: pointer;
@@ -1066,7 +1067,7 @@ select {
   font: 500 0.9375rem var(--sans);
   color: var(--ink);
   background: var(--surface);
-  border: 1px solid var(--rule-strong);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius);
   padding: 10px 36px 10px 12px;
   min-height: 44px;
@@ -1433,9 +1434,11 @@ footer.closing > .wrap {
   .hero-copy { padding-block: 24px; }
   #hero { padding-bottom: 20px; }
   .tape { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .tape .idx-tile:nth-child(n + 7) { display: none; }
+  /* the top five and the "11 SECTORS" tile, so the strip says it holds more than it shows */
+  .tape .idx-tile:nth-child(n + 6):not(.idx-tile-total) { display: none; }
+  .idx-tile-total .idx-ticker { white-space: normal; }
+  .idx-tile-total .idx-val { display: none; }
   .idx-tile { padding: 9px 10px; }
-  .idx-tile-total { display: none; }
   .brand { min-height: 44px; }
   .footer-wordmark { display: inline-flex; align-items: center; min-height: 44px; }
   .footer-cols a { display: inline-flex; align-items: center; min-height: 44px; padding: 4px 0; }

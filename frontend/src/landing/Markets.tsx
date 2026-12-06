@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from "react";
-import { DAY, HERO, WINDOW } from "../config";
+import { HERO, WINDOW } from "../config";
 import { Fail } from "../components/Fail";
 import { dayAt, LineChart, lineChart, useWidth } from "../components/LineChart";
 import { SectorIcon } from "../components/SectorIcon";
 import { revenueBySector, sectorsOf, type Board, type Loaded, type Print, type Protocol } from "../lib/data";
 import { millions, plural, pp, sum } from "../lib/format";
 
-const MOVES: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, PageUp: -30, PageDown: 30 };
+const MOVES: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, PageUp: -30, PageDown: 30, Home: -1e9, End: 1e9 };
 
 // Chart-first spotlight and a grid of sector buttons
 function Board({ print, registry }: { print: Print; registry: Protocol[] }) {
@@ -48,6 +48,7 @@ function Board({ print, registry }: { print: Print; registry: Protocol[] }) {
   const v = at >= 0 ? values[at] : null;
   const end = last >= 0 ? values[last] : null;
   const seen = hover !== null && v !== null ? "visible" : "hidden";
+  const readout = at >= 0 ? `${days[at]}: ${current} ${v === null ? "no index" : pp(v)}` : `${current}: no history`;
   const show = (i: number) => setHover(Math.max(0, Math.min(last, i)));
   const rest = () => setHover(null);
   const choose = (s: string) => { setCurrent(s); setHover(null); };
@@ -69,13 +70,15 @@ function Board({ print, registry }: { print: Print; registry: Protocol[] }) {
             </p>
           </div>
         </div>
-        <p className="readout" role="status">
+        <p className="readout">
           <SectorIcon sector={current} />
-          {at >= 0 ? `${days[at]}: ${current} ${v === null ? "no index" : pp(v)}` : `${current}: no history`}
+          {readout}
         </p>
         <div className="plot" ref={plotRef}>
           {c ? (
             <LineChart chart={c} tabIndex={0}
+              // a keyboard-operated control: the day is its value, read out on each move instead of a live region
+              role="slider" aria-valuemin={0} aria-valuemax={last} aria-valuenow={at} aria-valuetext={readout}
               onPointerMove={e => show(dayAt(c, last, e))} onPointerDown={e => show(dayAt(c, last, e))}
               onPointerLeave={rest} onBlur={rest}
               onKeyDown={e => { const move = MOVES[e.key]; if (move) { e.preventDefault(); show(at + move); } }}>
@@ -127,7 +130,7 @@ export function Markets({ data }: { data: Loaded<Board> }) {
     <section id="markets" className="surface">
       <div className="wrap">
         <div className="section-head">
-          <h2 id="leader">{leader ? `${leader[0]} earns the largest share: ${pp(leader[1])} pp` : "Which sector is winning"}</h2>
+          <h2 id="leader">{leader ? `${leader[0]} earns the largest share: ${pp(leader[1])}\u00a0pp` : "Which sector is winning"}</h2>
           <p className="muted">Each index covers the registered protocols: major Solana protocols whose revenue can be computed from public chain data. <code>{HERO}</code> is the market open on devnet.</p>
         </div>
         <div id="boardbody" data-ui>
@@ -149,7 +152,7 @@ export function Markets({ data }: { data: Loaded<Board> }) {
               <span className="sr-only">Loading the daily index.</span>
             </>
           )}
-          {data.status === "error" && <Fail message={`The daily index of ${DAY} could not be loaded (${data.message}).`} />}
+          {data.status === "error" && <Fail message={data.message} />}
           {data.status === "ready" && <Board print={data.data[0]} registry={data.data[1]} />}
         </div>
       </div>

@@ -125,7 +125,7 @@ function useRecord(print: Print | null, registry: Protocol[], protocol: Protocol
         row = dayRows.find(r => r.protocol === protocol.id);
       } catch (e) {
         hasLoaded.current = true;
-        return set({ row: <Fail message={`The revenue records of ${day} could not be loaded (${(e as Error).message}).`} />, txs: null, busy: false });
+        return set({ row: <Fail message={`The revenue records of ${day} could not be loaded.`} />, txs: null, busy: false });
       }
       if (!row) {
         hasLoaded.current = true;
@@ -157,7 +157,7 @@ function useRecord(print: Print | null, registry: Protocol[], protocol: Protocol
         list = await loadTxs(file);
       } catch (e) {
         hasLoaded.current = true;
-        return set({ row: record, txs: <Fail message={`The transaction list could not be loaded (${(e as Error).message}).`} />, busy: false });
+        return set({ row: record, txs: <Fail message={`The transaction list could not be loaded.`} />, busy: false });
       }
       hasLoaded.current = true;
       set({ row: record, txs: <TxTable list={list} row={row} file={file} />, busy: false });
@@ -205,7 +205,7 @@ export function Verify({ data, loadRows = rowsOf, loadTxs = jsonl<Tx> }: { data:
           </div>
           <div className={`receipt-body${view.busy && !failed ? " is-busy" : ""}`} data-ui>
             <div id="row" className="row" aria-live="polite" aria-busy={view.busy && !failed}>
-              {failed ? <Fail message={`The revenue records could not be loaded (${data.message}).`} /> : view.row}
+              {failed ? <Fail message={data.message} /> : view.row}
             </div>
             <div id="txs" className="tx-pane" aria-busy={view.busy && !failed}>{failed ? null : view.txs}</div>
           </div>

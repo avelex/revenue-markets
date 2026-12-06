@@ -27,7 +27,7 @@ function Tape({ print }: { print: Print }) {
     <>
       <div className="tape-head">
         <div className="value">
-          {heroSector ? <><SectorIcon sector={heroSector} />{`${heroSector} ${pp(heroValue)}`}</> : "No sector index"}
+          {heroSector ? <><SectorIcon sector={heroSector} />{`${heroSector} ${pp(heroValue)}\u00a0pp`}</> : "No sector index"}
         </div>
         <span className="tape-origin"><SolanaLogo /><span>revenue markets</span></span>
         <span className="day">{`Data day ${print.data_day}`}</span>
@@ -37,7 +37,7 @@ function Tape({ print }: { print: Print }) {
           {sectors.map(([s, v]) => (
             <li key={s} className={`idx-tile${s === HERO ? " on" : ""}`}>
               <span className="idx-tile-top"><SectorIcon sector={s} /><span className="idx-ticker">{s}</span></span>
-              <span className="idx-val">{`${pp(v)} pp`}</span>
+              <span className="idx-val">{`${pp(v)}\u00a0pp`}</span>
             </li>
           ))}
           <li className="idx-tile idx-tile-total">
@@ -82,7 +82,7 @@ export function Hero({ print }: { print: Loaded<Print> }) {
           <h1 ref={h1} className="mo-lt__type" data-moment="liquid-type">Solana revenue, unlocked for trading</h1>
           <p className="lead">Protocol cash flows become daily sector indexes, perpetual markets, and an on-chain revenue oracle.</p>
           <div className="actions">
-            <Link className="btn-primary" to="/trade">Start Trading</Link>
+            <Link className="btn-primary" to="/trade">Start trading</Link>
           </div>
         </div>
 
@@ -109,7 +109,7 @@ export function Hero({ print }: { print: Loaded<Print> }) {
               <span className="sr-only">Loading the daily index.</span>
             </>
           ) : print.status === "error" ? (
-            <Fail message={`The daily index of ${DAY} could not be loaded (${print.message}).`} />
+            <Fail message={print.message} />
           ) : (
             <Tape print={print.data} />
           )}

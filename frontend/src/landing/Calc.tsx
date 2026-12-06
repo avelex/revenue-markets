@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { DAY, HERO, WINDOW } from "../config";
+import { HERO, WINDOW } from "../config";
 import { Fail } from "../components/Fail";
 import { useWidth } from "../components/LineChart";
 import { displayName, revenueBySector, rowsOf, sectorsOf, type Board, type Loaded, type Print, type Protocol, type Row } from "../lib/data";
@@ -190,7 +190,7 @@ function Worked({ print, registry }: { print: Print; registry: Protocol[] }) {
   const perMillion = total > 0 ? (100 / (total / 1e6)).toFixed(1) : "0.0";
   return (
     <>
-      <p className="worked">{`${HERO}: ${millions(mine)} ÷ ${millions(total)} = ${share}`}</p>
+      <p className="worked">{`${HERO}: ${millions(mine)} ÷ ${millions(total)} = ${share}\u00a0pp`}</p>
       <p className="worked-note">{`Every $1M that shifts into ${HERO} moves the index roughly +${perMillion} pp. Measured over ${WINDOW} days to ${print.data_day}, counting fees paid on chain and no token emissions.`}</p>
     </>
   );
@@ -227,7 +227,7 @@ export function Calc({ data, loadRows = rowsOf }: { data: Loaded<Board>; loadRow
     io.observe(el);
     return () => io.disconnect();
   }, []);
-  const lost = data.status === "error" && <Fail message={`The daily index of ${DAY} could not be loaded (${data.message}).`} />;
+  const lost = data.status === "error" && <Fail message={data.message} />;
   return (
     <section id="calc">
       <div className="wrap">

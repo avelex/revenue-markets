@@ -22,7 +22,8 @@ export function Header({ menu, setMenu }: Props) {
   // Mobile menu drawer: Escape and a wide window close it
   useEffect(() => {
     if (!menu) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
+    // Escape hides the focused link, so focus goes back to the button that opened the menu
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { setMenu(false); document.getElementById("nav-toggle")?.focus(); } };
     const wide = matchMedia("(min-width: 769px)");
     const onWide = () => setMenu(false);
     document.addEventListener("keydown", onKey);
@@ -49,7 +50,7 @@ export function Header({ menu, setMenu }: Props) {
               ))}
               <a href={REPO}>GitHub</a>
             </nav>
-            <Link className="nav-cta" to="/trade">Start Trading</Link>
+            <Link className="nav-cta" to="/trade">Start trading</Link>
             <button type="button" className="nav-toggle" id="nav-toggle" aria-expanded={menu} aria-controls="mobile-menu" onClick={() => setMenu(!menu)}>
               <span className="btn-labels">
                 <span data-hidden={menu ? "" : undefined} aria-hidden={menu || undefined}>Menu</span>
@@ -64,7 +65,7 @@ export function Header({ menu, setMenu }: Props) {
         <a href="#markets" onClick={close}>Markets</a>
         <a href="#verify" onClick={close}>Verify</a>
         <a href={REPO} onClick={close}>GitHub</a>
-        <Link to="/trade" onClick={close}>Start Trading</Link>
+        <Link to="/trade" onClick={close}>Start trading</Link>
       </nav>
     </>
   );
