@@ -1367,7 +1367,8 @@ footer.closing > .wrap {
   .btn-primary:active,
   .nav-cta:active,
   .nav-toggle:active,
-  .tr-submit-btn:active { transform: none; }
+  .tr-submit-btn:active,
+  .tr-wallet-option:active { transform: none; }
   .mobile-drawer { transition: opacity 180ms ease; }
   @starting-style { .mobile-drawer { opacity: 0; transform: none; } }
 }
@@ -1600,6 +1601,11 @@ footer.closing > .wrap {
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   white-space: nowrap;
+}
+
+.tr-wallet-sim {
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .tr-wallet-addr {
@@ -2999,6 +3005,48 @@ main.tr-main > section.tr-ticker {
 .tr-dialog-note {
   margin: 0;
   max-width: none;
+}
+
+.tr-wallet-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tr-wallet-option {
+  appearance: none;
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--ground);
+  color: var(--ink);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 160ms var(--ease-out);
+}
+
+.tr-wallet-option img { flex: none; border-radius: var(--radius); }
+.tr-wallet-option > :last-child:not(:nth-child(2)) { margin-left: auto; }
+.tr-wallet-option:active:not(:disabled) { transform: scale(0.98); }
+.tr-wallet-option:disabled { cursor: progress; opacity: 0.6; }
+.tr-wallet-none p { margin: 0 0 12px; max-width: none; }
+
+@media (hover: hover) and (pointer: fine) {
+  .tr-wallet-option:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: var(--surface-alt);
+  }
 }
 
 .tr-seg {

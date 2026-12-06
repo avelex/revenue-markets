@@ -4,10 +4,10 @@ import { DAY } from "../config";
 import { Fail } from "../components/Fail";
 import { SectorSprite } from "../components/SectorIcon";
 import { json, useLoaded, type Board, type Print, type Protocol } from "../lib/data";
-import { usd } from "../lib/format";
+import { short, usd } from "../lib/format";
 import { CollateralDialog } from "./CollateralDialog";
 import type { OrderQuoteResult, TradeClient } from "./contract";
-import { isSectorId, MOCK_WALLET_ADDRESS } from "./markets";
+import { isSectorId } from "./markets";
 import { MarketTicker } from "./MarketTicker";
 import { createMockTradeClient } from "./mockClient";
 import { OrderTicket } from "./OrderTicket";
@@ -16,6 +16,7 @@ import { PortfolioPanel } from "./PortfolioPanel";
 import { TradeChart } from "./TradeChart";
 import { TradeHeader } from "./TradeHeader";
 import type { SectorId, Side } from "./types";
+import { useWallet, WalletProvider } from "./wallet";
 
 let boardLoad: Promise<Board> | undefined;
 function loadBoard() {
@@ -83,7 +84,22 @@ export function TradeWorkspace({
     return () => { document.title = prev; };
   }, [activeId]);
 
-  const wallet = useMemo(() => client.getWallet(), [client, version]);
+  const { walletName, address, openPicker, disconnect } = useWallet();
+  useEffect(() => client.setTrader(address), [client, address]);
+
+  const prevAddress = useRef<string | null>(null);
+  const lastName = useRef<string | null>(null);
+  useEffect(() => {
+    const prev = prevAddress.current;
+    prevAddress.current = address;
+    if (address && !prev) setStatusMsg(`Connected ${walletName} (${short(address)}).`);
+    else if (address && prev && address !== prev) setStatusMsg(`Switched to ${short(address)}.`);
+    else if (!address && prev) setStatusMsg(`${lastName.current ?? "Wallet"} disconnected.`);
+    if (walletName) lastName.current = walletName;
+  }, [address, walletName]);
+
+  const trader = useMemo(() => client.getTrader(), [client, version]);
+  const connected = trader.address !== null;
   const markets = useMemo(() => client.getMarkets(), [client, version]);
   const accounts = useMemo(() => client.getAllTraderAccounts(), [client, version]);
   const userFills = useMemo(() => client.getUserFills(), [client, version]);
@@ -117,7 +133,7 @@ export function TradeWorkspace({
 
   const previewQuote = useMemo(() => {
     if (effectiveSize <= 0) return null;
-    const override = wallet.connected
+    const override = connected
       ? undefined
       : { collateral: 15000, position: undefined };
     return client.quoteOrder(
@@ -131,7 +147,7 @@ export function TradeWorkspace({
       },
       override
     );
-  }, [client, activeId, wallet.connected, side, effectiveSize, leverage, maxSlippage, reduceOnly, version]);
+  }, [client, activeId, connected, side, effectiveSize, leverage, maxSlippage, reduceOnly, version]);
 
   const quoteClose = useCallback((id: SectorId): OrderQuoteResult | null => {
     const pos = client.getTraderAccount(id).position;
@@ -147,19 +163,9 @@ export function TradeWorkspace({
     });
   }, [client, version]);
 
-  const handleConnect = () => {
-    client.connect();
-    const addr = client.getWallet().address;
-    setStatusMsg(`Connected mock devnet wallet (${addr.slice(0, 4)}…${addr.slice(-4)}).`);
-  };
-
-  const handleDisconnect = () => {
-    client.disconnect();
-    setStatusMsg("Disconnected mock wallet.");
-  };
 
   const handleMaxOrderContracts = () => {
-    const previewCol = wallet.connected ? activeAccount.collateral : 15000;
+    const previewCol = connected ? activeAccount.collateral : 15000;
     return client.maxOrderSize(activeId, side, leverage, reduceOnly, previewCol);
   };
 
@@ -235,13 +241,13 @@ export function TradeWorkspace({
     <div className="tr-page">
       <SectorSprite />
       <TradeHeader
-        connected={wallet.connected}
-        walletAddress={wallet.address}
-        walletUsdc={wallet.usdcBalance}
+        connected={connected}
+        walletAddress={trader.address ?? ""}
+        walletUsdc={trader.usdcBalance}
         menu={menu}
         setMenu={setMenu}
-        onConnect={handleConnect}
-        onDisconnect={handleDisconnect}
+        onConnect={openPicker}
+        onDisconnect={disconnect}
       />
 
       <main id="trade-main" className="tr-main" inert={menu}>
@@ -257,10 +263,10 @@ export function TradeWorkspace({
               <TradeChart
                 print={print}
                 market={activeMarket}
-                position={wallet.connected ? activeAccount.position : undefined}
-                collateral={wallet.connected ? activeAccount.collateral : 0}
-                liquidationIndex={wallet.connected ? activeAccount.liquidationIndex : null}
-                userFills={wallet.connected ? userFills : []}
+                position={connected ? activeAccount.position : undefined}
+                collateral={connected ? activeAccount.collateral : 0}
+                liquidationIndex={connected ? activeAccount.liquidationIndex : null}
+                userFills={connected ? userFills : []}
                 previewSide={side}
                 previewSize={effectiveSize}
                 previewQuote={previewQuote}
@@ -270,7 +276,7 @@ export function TradeWorkspace({
             </div>
 
             <PortfolioPanel
-              connected={wallet.connected}
+              connected={connected}
               activeMarketId={activeId}
               print={print}
               registry={registry}
@@ -281,13 +287,13 @@ export function TradeWorkspace({
               onSelectMarket={selectMarket}
               onClosePosition={handleClosePosition}
               onOpenCollateral={(marketId, mode) => setColDialog({ open: true, marketId, mode })}
-              onConnect={handleConnect}
+              onConnect={openPicker}
             />
           </div>
 
           <OrderTicket
             prefills={prefills}
-            connected={wallet.connected}
+            connected={connected}
             market={activeMarket}
             account={activeAccount}
             side={side}
@@ -302,7 +308,7 @@ export function TradeWorkspace({
             onLeverageChange={setLeverage}
             onMaxSlippageChange={setMaxSlippage}
             onReduceOnlyChange={setReduceOnly}
-            onConnect={handleConnect}
+            onConnect={openPicker}
             onSubmitOrder={handleSubmitOrder}
             onOpenCollateral={mode => setColDialog({ open: true, marketId: activeId, mode })}
           />
@@ -325,7 +331,7 @@ export function TradeWorkspace({
         open={colDialog.open}
         initialMode={colDialog.mode}
         marketId={colDialog.marketId}
-        walletUsdc={wallet.usdcBalance}
+        walletUsdc={trader.usdcBalance}
         collateral={dialogAccount.collateral}
         withdrawable={dialogAccount.withdrawable}
         onClose={() => setColDialog(d => ({ ...d, open: false }))}
@@ -336,9 +342,18 @@ export function TradeWorkspace({
 }
 
 export default function Trade() {
+  return (
+    <WalletProvider>
+      <TradePage />
+    </WalletProvider>
+  );
+}
+
+function TradePage() {
   boardLoad ??= loadBoard();
   const board = useLoaded(boardLoad);
   const [menu, setMenu] = useState(false);
+  const { openPicker } = useWallet();
 
   if (board.status === "ready") {
     return <TradeWorkspace print={board.data[0]} registry={board.data[1]} />;
@@ -348,11 +363,11 @@ export default function Trade() {
     <div className="tr-page">
       <TradeHeader
         connected={false}
-        walletAddress={MOCK_WALLET_ADDRESS}
+        walletAddress=""
         walletUsdc={0}
         menu={menu}
         setMenu={setMenu}
-        onConnect={() => {}}
+        onConnect={openPicker}
         onDisconnect={() => {}}
       />
       <main id="trade-main" className="tr-main tr-state-shell" inert={menu}>

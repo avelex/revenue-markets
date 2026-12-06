@@ -14,7 +14,7 @@ import type {
   TradeFilledEvent,
   TradeHistoryView,
   TraderAccountView,
-  WalletSnapshot,
+  TraderSnapshot,
 } from "./contract";
 import {
   buildPoolLadder,
@@ -34,7 +34,7 @@ import {
   withdrawableCollateral,
 } from "./engine";
 import { formatProgramError } from "./errors";
-import { CONTRACT_USD, createInitialStore, MARKET_CONFIGS, MIN_LOT } from "./markets";
+import { CONTRACT_USD, createInitialStore, initialTrader, MARKET_CONFIGS, MIN_LOT } from "./markets";
 import type { MarketState, Position, SectorId, Side, TradeStore, UserFill } from "./types";
 
 export type MockTradeClientOptions = {
@@ -271,23 +271,24 @@ export class MockTradeClient implements TradeClient {
     return this.version;
   }
 
-  getWallet(): WalletSnapshot {
+  getTrader(): TraderSnapshot {
     return {
-      connected: this.store.connected,
-      address: this.store.walletAddress,
+      address: this.store.connected ? this.store.walletAddress : null,
       usdcBalance: this.store.walletUsdc,
     };
   }
 
-  connect(): void {
-    if (this.store.connected) return;
-    this.store = { ...this.store, connected: true };
-    this.emitChange();
-  }
-
-  disconnect(): void {
-    if (!this.store.connected) return;
-    this.store = { ...this.store, connected: false };
+  // ponytail: keeps only the last address; a map per address if switching back should restore state
+  setTrader(address: string | null): void {
+    if (address === null) {
+      if (!this.store.connected) return;
+      this.store = { ...this.store, connected: false };
+    } else if (address === this.store.walletAddress) {
+      if (this.store.connected) return;
+      this.store = { ...this.store, connected: true };
+    } else {
+      this.store = { ...this.store, ...initialTrader(), connected: true, walletAddress: address };
+    }
     this.emitChange();
   }
 
@@ -408,7 +409,7 @@ export class MockTradeClient implements TradeClient {
       kind: "TradeFilled",
       id: latestFill?.id ?? `fill-${Date.now()}`,
       market: id,
-      trader: this.store.walletAddress,
+      trader: this.store.walletAddress ?? "",
       side: params.side,
       action: quote.action,
       size: params.size,
@@ -444,7 +445,7 @@ export class MockTradeClient implements TradeClient {
       {
         kind: "CollateralChanged" as const,
         market: id,
-        trader: this.store.walletAddress,
+        trader: this.store.walletAddress ?? "",
         isDeposit: true,
         amount,
         newCollateral: this.store.collateral[id],
@@ -485,7 +486,7 @@ export class MockTradeClient implements TradeClient {
       {
         kind: "CollateralChanged" as const,
         market: id,
-        trader: this.store.walletAddress,
+        trader: this.store.walletAddress ?? "",
         isDeposit: false,
         amount,
         newCollateral: this.store.collateral[id],

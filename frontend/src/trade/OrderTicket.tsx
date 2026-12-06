@@ -367,7 +367,7 @@ export function OrderTicket({
             </>
           ) : (
             <p className="small muted tr-account-hint">
-              Connect the mock wallet to deposit USDC or open a position.
+              Connect a wallet to deposit simulated USDC or open a position.
             </p>
           )}
         </div>

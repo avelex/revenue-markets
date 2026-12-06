@@ -139,7 +139,7 @@ export function PortfolioPanel({
         {tab === "positions" && (
           !connected ? (
             <div className="tr-empty">
-              <p>Connect the mock wallet to view and manage open positions.</p>
+              <p>Connect a wallet to view and manage open positions.</p>
               <button type="button" className="tr-btn-ghost" onClick={onConnect}>Connect Wallet</button>
             </div>
           ) : openPositions.length === 0 ? (
@@ -215,7 +215,7 @@ export function PortfolioPanel({
               <p>
                 {connected
                   ? "No fills in this session yet. Executed mock orders appear here with taker fees and realized PnL."
-                  : "Connect the mock wallet to record and review your trade history."}
+                  : "Connect a wallet to record and review your trade history."}
               </p>
             </div>
           ) : (
@@ -323,7 +323,7 @@ export function PortfolioPanel({
         {tab === "collateral" && (
           !connected ? (
             <div className="tr-empty">
-              <p>Connect the mock wallet to inspect or transfer isolated USDC margin across markets.</p>
+              <p>Connect a wallet to inspect or transfer isolated USDC margin across markets.</p>
               <button type="button" className="tr-btn-ghost" onClick={onConnect}>Connect Wallet</button>
             </div>
           ) : (

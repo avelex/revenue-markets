@@ -346,7 +346,7 @@ export function executeOrder(
 
 export function depositCollateral(store: TradeStore, marketId: SectorId, amount: number): { store: TradeStore; error: string | null } {
   if (!Number.isFinite(amount) || amount <= 0) return { store, error: "Enter a USDC amount greater than zero." };
-  if (amount > store.walletUsdc + 1e-6) return { store, error: "Amount exceeds your mock wallet USDC balance." };
+  if (amount > store.walletUsdc + 1e-6) return { store, error: "Amount exceeds your simulated USDC balance." };
   return {
     error: null,
     store: {

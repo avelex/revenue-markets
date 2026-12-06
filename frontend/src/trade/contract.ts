@@ -248,9 +248,9 @@ export type OrderExecutionResult = {
   event: TradeFilledEvent | null;
 };
 
-export type WalletSnapshot = {
-  connected: boolean;
-  address: string;
+/** The trader the client acts for: no address while no wallet is connected. */
+export type TraderSnapshot = {
+  address: string | null;
   usdcBalance: number;
 };
 
@@ -266,9 +266,9 @@ export type TradeHistoryView = {
  * Implemented by `MockTradeClient` locally and by `AnchorTradeClient` on Solana devnet.
  */
 export interface TradeClient {
-  getWallet(): WalletSnapshot;
-  connect(): void;
-  disconnect(): void;
+  getTrader(): TraderSnapshot;
+  /** Set by the frontend from the connected wallet account; `null` when none is connected. */
+  setTrader(address: string | null): void;
   getMarkets(): Record<SectorId, MarketView>;
   getMarket(id: SectorId): MarketView;
   getTraderAccount(id: SectorId): TraderAccountView;

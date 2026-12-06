@@ -81,6 +81,6 @@ export function formatProgramError(code: ProgramErrorCode, ctx: ErrorContext = {
     case "InvalidAmount":
       return "Enter a USDC amount greater than zero.";
     case "InsufficientWalletBalance":
-      return "Amount exceeds your mock wallet USDC balance.";
+      return "Amount exceeds your simulated USDC balance.";
   }
 }

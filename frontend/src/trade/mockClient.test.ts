@@ -2,6 +2,9 @@ import { describe, expect, test } from "vitest";
 import type { Print } from "../lib/data";
 import { createMockTradeClient } from "./mockClient";
 
+const ADDR_A = "7xKpR4mN8vLqW2sJ9tY6cF3dB1hA5eU8nZ4pV9mQw";
+const ADDR_B = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+
 const SAMPLE_PRINT: Print = {
   data_day: "2026-11-30",
   index: {
@@ -46,7 +49,7 @@ describe("MockTradeClient implementing TradeClient contract", () => {
 
   test("emits canonical ProgramErrorCode values on order and collateral rejections", () => {
     const client = createMockTradeClient(SAMPLE_PRINT);
-    client.connect();
+    client.setTrader(ADDR_A);
 
     // BelowMinLot
     const qLot = client.quoteOrder("APPS", {
@@ -106,13 +109,13 @@ describe("MockTradeClient implementing TradeClient contract", () => {
     let ticks = 0;
     const unsub = client.subscribe(() => { ticks += 1; });
 
-    client.connect();
-    expect(client.getWallet().connected).toBe(true);
+    client.setTrader(ADDR_A);
+    expect(client.getTrader().address).toBe(ADDR_A);
 
     const dep = client.depositCollateral("LAUNCH", 2000, "12:00");
     expect(dep.ok).toBe(true);
     expect(client.getTraderAccount("LAUNCH").collateral).toBe(7000);
-    expect(client.getWallet().usdcBalance).toBe(48000);
+    expect(client.getTrader().usdcBalance).toBe(48000);
 
     const open = client.placeOrder(
       "APPS",
@@ -152,5 +155,39 @@ describe("MockTradeClient implementing TradeClient contract", () => {
 
     const genericVenue = createMockTradeClient(SAMPLE_PRINT, { enablePoolCurve: false });
     expect(genericVenue.getPoolCurve).toBeUndefined();
+  });
+
+  test("setTrader keeps state for the same address and starts fresh for another", () => {
+    const client = createMockTradeClient(SAMPLE_PRINT);
+    expect(client.getTrader().address).toBeNull();
+    const order = { side: "long" as const, size: 0.5, leverage: 2, maxSlippagePct: 2, reduceOnly: false };
+
+    client.setTrader(ADDR_A);
+    expect(client.depositCollateral("LAUNCH", 2000).ok).toBe(true);
+    expect(client.placeOrder("APPS", order, "12:00").quote.valid).toBe(true);
+    const pool = client.getMarket("APPS").markPrice;
+    const tape = client.getHistory("APPS").recentTrades.length;
+
+    // same address after a disconnect resumes its state
+    client.setTrader(null);
+    expect(client.getTrader().address).toBeNull();
+    client.setTrader(ADDR_A);
+    expect(client.getTraderAccount("APPS").position?.size).toBeCloseTo(0.5, 4);
+    expect(client.getTrader().usdcBalance).toBe(48000);
+    expect(client.getUserFills()).toHaveLength(1);
+
+    // another address starts fresh; pool and tape are shared
+    client.setTrader(ADDR_B);
+    expect(client.getTrader()).toEqual({ address: ADDR_B, usdcBalance: 50000 });
+    expect(client.getTraderAccount("APPS").position).toBeUndefined();
+    expect(client.getTraderAccount("LAUNCH").collateral).toBe(5000);
+    expect(client.getUserFills()).toHaveLength(0);
+    expect(client.getMarket("APPS").markPrice).toBe(pool);
+    expect(client.getHistory("APPS").recentTrades).toHaveLength(tape);
+
+    // switching back does not restore the first trader
+    client.setTrader(ADDR_A);
+    expect(client.getTraderAccount("APPS").position).toBeUndefined();
+    expect(client.getUserFills()).toHaveLength(0);
   });
 });

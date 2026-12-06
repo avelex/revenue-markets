@@ -53,8 +53,8 @@ export function TradeHeader({ connected, walletAddress, walletUsdc, menu, setMen
             </span>
             {connected ? (
               <div className="tr-wallet-group">
-                <span className="tr-wallet-bal" aria-label={`Mock wallet balance ${usd(walletUsdc)}`}>
-                  {usd(walletUsdc)}
+                <span className="tr-wallet-bal">
+                  {usd(walletUsdc)} <span className="tr-wallet-sim">Simulated USDC</span>
                 </span>
                 <span className="tr-wallet-addr mono" title={walletAddress}>
                   {short(walletAddress)}
@@ -92,7 +92,7 @@ export function TradeHeader({ connected, walletAddress, walletUsdc, menu, setMen
           <span className="tr-net-badge">Mock devnet</span>
           {connected ? (
             <>
-              <p className="mono small" title={walletAddress}>{`${short(walletAddress)} · ${usd(walletUsdc)}`}</p>
+              <p className="mono small" title={walletAddress}>{`${short(walletAddress)} · ${usd(walletUsdc)} Simulated USDC`}</p>
               <button type="button" className="tr-btn-ghost" onClick={() => { onDisconnect(); close(); }}>
                 Disconnect wallet
               </button>

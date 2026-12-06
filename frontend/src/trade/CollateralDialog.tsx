@@ -116,7 +116,7 @@ export function CollateralDialog({
 
         <dl className="tr-dialog-stats mono">
           <div>
-            <dt>Mock wallet</dt>
+            <dt>Simulated USDC</dt>
             <dd>{usd(walletUsdc)}</dd>
           </div>
           <div>
@@ -151,7 +151,7 @@ export function CollateralDialog({
           </div>
           <p id="tr-col-hint" className="tr-field-hint muted">
             {mode === "deposit"
-              ? `Available in mock wallet: ${usd(walletUsdc)}`
+              ? `Available simulated USDC: ${usd(walletUsdc)}`
               : `Max withdrawable: ${usd(withdrawable)} (excludes unrealized profit)`}
           </p>
           <div className="tr-error-slot" aria-live="polite">

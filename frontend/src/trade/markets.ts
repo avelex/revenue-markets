@@ -3,7 +3,6 @@ import type { FundingPoint, MarketConfig, MarketState, PoolTrade, SectorId, Trad
 
 export const CONTRACT_USD = 1000;
 export const MIN_LOT = 0.01;
-export const MOCK_WALLET_ADDRESS = "7xKpR4mN8vLqW2sJ9tY6cF3dB1hA5eU8nZ4pV9mQw";
 export const INITIAL_WALLET_USDC = 50000;
 
 export const MARKET_CONFIGS: readonly MarketConfig[] = [
@@ -221,28 +220,20 @@ function buildMarketState(config: MarketConfig, print: Print, marketIdx: number)
   };
 }
 
+/** Trader part of the store: what a fresh address starts with. */
+export function initialTrader(): Pick<TradeStore, "walletUsdc" | "collateral" | "positions" | "userFills"> {
+  return {
+    walletUsdc: INITIAL_WALLET_USDC,
+    collateral: { APPS: 15000, LAUNCH: 5000, DEX: 0, MINING: 0, CARDS: 0, YIELD: 0, MEV: 0 },
+    positions: {},
+    userFills: [],
+  };
+}
+
 export function createInitialStore(print: Print): TradeStore {
   const markets = Object.fromEntries(
     MARKET_CONFIGS.map((cfg, idx) => [cfg.id, buildMarketState(cfg, print, idx)])
   ) as Record<SectorId, MarketState>;
 
-  const collateral: Record<SectorId, number> = {
-    APPS: 15000,
-    LAUNCH: 5000,
-    DEX: 0,
-    MINING: 0,
-    CARDS: 0,
-    YIELD: 0,
-    MEV: 0,
-  };
-
-  return {
-    connected: false,
-    walletAddress: MOCK_WALLET_ADDRESS,
-    walletUsdc: INITIAL_WALLET_USDC,
-    collateral,
-    positions: {},
-    markets,
-    userFills: [],
-  };
+  return { connected: false, walletAddress: null, markets, ...initialTrader() };
 }

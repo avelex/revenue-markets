@@ -112,7 +112,8 @@ export type OrderQuote = {
 
 export type TradeStore = {
   connected: boolean;
-  walletAddress: string;
+  /** Last connected address; kept while disconnected so the same address resumes its state. */
+  walletAddress: string | null;
   walletUsdc: number;
   collateral: Record<SectorId, number>;
   positions: Partial<Record<SectorId, Position>>;
