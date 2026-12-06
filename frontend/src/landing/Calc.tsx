@@ -5,153 +5,181 @@ import { useWidth } from "../components/LineChart";
 import { displayName, revenueBySector, rowsOf, sectorsOf, type Board, type Loaded, type Print, type Protocol, type Row } from "../lib/data";
 import { addDays, int, millions, plural, pp, sum } from "../lib/format";
 
-const INK = "var(--ink)", MUTED = "var(--muted)", OWN = "var(--accent)", PAPER = "var(--surface)", OWN_INK = "var(--accent-ink)";
+const INK = "var(--ink)", MUTED = "var(--muted)", OWN = "var(--accent)";
 const MONO = "var(--mono)";
 
-type TextAttrs = { fill?: string; fontSize?: number; fontWeight?: number; fontFamily?: string; letterSpacing?: string };
+type TextAttrs = { fill?: string; fontSize?: number; fontWeight?: number; fontFamily?: string; letterSpacing?: string; textAnchor?: "start" | "middle" | "end"; className?: string };
 const t = (key: string, x: number, y: number, s: ReactNode, a: TextAttrs = {}) => (
   <text key={key} x={x} y={y} fill={MUTED} fontSize={12} textAnchor="middle" {...a}>{s}</text>
 );
-const head = (id: string, c: string) => (
-  <marker id={id} markerWidth={8} markerHeight={6} refX={7} refY={3} orient="auto"><polygon points="0 0, 8 3, 0 6" fill={c} /></marker>
-);
 const vars = (v: Record<string, string>) => v as CSSProperties;
+const f = (n: number) => n.toFixed(1);
 
-// Many payments become one index: a four-stage fan-in diagram
-function Flow({ print, registry, width, txLabel }: { print: Print; registry: Protocol[]; width: number; txLabel: string }) {
+// A band of a sankey between two spans across the stage axis; `across` swaps the axes for the vertical drawing.
+function band(u0: number, a0: number, a1: number, u1: number, b0: number, b1: number, across: boolean) {
+  const m = (u0 + u1) / 2;
+  const P = (u: number, v: number) => (across ? `${f(v)} ${f(u)}` : `${f(u)} ${f(v)}`);
+  return `M${P(u0, a0)}C${P(m, a0)} ${P(m, b0)} ${P(u1, b0)}L${P(u1, b1)}C${P(m, b1)} ${P(m, a1)} ${P(u0, a1)}Z`;
+}
+function spine(u0: number, a: number, u1: number, b: number, across: boolean) {
+  const m = (u0 + u1) / 2;
+  const P = (u: number, v: number) => (across ? `${f(v)} ${f(u)}` : `${f(u)} ${f(v)}`);
+  return `M${P(u0, a)}C${P(m, a)} ${P(m, b)} ${P(u1, b)}`;
+}
+
+type Span = { id: string; sector: string; a: number; b: number };
+
+/**
+ * Sankey of the window: transactions flow into protocols (by revenue), protocols into sectors, sectors into the
+ * index, which is drawn narrower to read as shares of one whole.
+ */
+function layout(print: Print, registry: Protocol[], v0: number, v1: number) {
   const sectors = sectorsOf(print);
   const order = sectors.map(([s]) => s);
-  const protocols = registry.filter(p => p.id in print.window_revenue).sort((a, b) => order.indexOf(a.sector) - order.indexOf(b.sector));
-  const total = sum(protocols.map(p => Number(print.window_revenue[p.id])));
+  const rev = (p: Protocol) => Number(print.window_revenue[p.id]) || 0;
+  const protocols = registry.filter(p => p.id in print.window_revenue && order.includes(p.sector))
+    .sort((a, b) => order.indexOf(a.sector) - order.indexOf(b.sector) || rev(b) - rev(a));
+  const total = sum(protocols.map(rev));
+  const bySector = Object.fromEntries(order.map(s => [s, sum(protocols.filter(p => p.sector === s).map(rev))]));
+  const P = v1 - v0;
+
+  // transactions: one bar split by revenue without gaps
+  let v = v0;
+  const tx: Span[] = protocols.map(p => { const h = total ? P * rev(p) / total : 0; const sp = { id: p.id, sector: p.sector, a: v, b: v + h }; v += h; return sp; });
+  // protocols: one mark each, small gaps, a minimum height
+  const pg = Math.min(1.5, P / protocols.length / 4), pmin = 1;
+  const pfree = P - pg * (protocols.length - 1) - pmin * protocols.length;
+  v = v0;
+  const prot: Span[] = protocols.map(p => { const h = pmin + (total ? pfree * rev(p) / total : 0); const sp = { id: p.id, sector: p.sector, a: v, b: v + h }; v += h + pg; return sp; });
+  // sectors: one block each, sized by revenue
+  const sg = 6, smin = 2, sfree = P - sg * (order.length - 1) - smin * order.length;
+  v = v0;
+  const sect: Span[] = order.map(s => { const h = smin + (total ? sfree * bySector[s] / total : 0); const sp = { id: s, sector: s, a: v, b: v + h }; v += h + sg; return sp; });
+  // index: the whole at 60% of the height, split by index
+  const I = P * 0.6, i0 = v0 + (P - I) / 2;
+  v = i0;
+  const idx: Span[] = sectors.map(([s, val]) => { const h = I * val / 1e6; const sp = { id: s, sector: s, a: v, b: v + h }; v += h; return sp; });
+  // where each protocol lands inside its sector block
+  const inSector: Record<string, Span> = {};
+  for (const s of sect) {
+    let w = s.a;
+    for (const p of protocols.filter(p => p.sector === s.id)) {
+      const h = bySector[s.id] ? (s.b - s.a) * rev(p) / bySector[s.id] : 0;
+      inSector[p.id] = { id: p.id, sector: s.id, a: w, b: w + h };
+      w += h;
+    }
+  }
+  return { sectors, protocols, total, tx, prot, sect, idx, inSector };
+}
+
+function Flow({ print, registry, width, txLabel }: { print: Print; registry: Protocol[]; width: number; txLabel: string }) {
+  const across = width < 820;
+  const W = Math.max(280, width);
+  const H = across ? 560 : 360;
+  // stage positions along the flow, and the cross extent
+  const [v0, v1] = across ? [16, W - 16] : [44, H - 52];
+  const U = across ? [104, 214, 338, 446] : [W * 0.17, W * 0.39, W * 0.62, W * 0.8];
+  const thick = [6, 8, 12, 14];
+  const L = layout(print, registry, v0, v1);
+  const { sectors, protocols, total } = L;
+  const heroIdx = L.idx.find(s => s.id === HERO);
+  const heroMid = heroIdx ? (heroIdx.a + heroIdx.b) / 2 : (v0 + v1) / 2;
+
   const title = <title id="flow-title">Many payments become one index</title>;
   const desc = (
     <desc id="flow-desc">{`A public rule counts each protocol's revenue per day from its Solana transactions. Revenue of ${protocols.length} ${plural(protocols.length, "protocol", "protocols")} is summed into ${sectors.length} ${plural(sectors.length, "sector", "sectors")} over ${WINDOW} days. Each sector's share of the total is its index; ${HERO} is ${pp(print.index[HERO])}.`}</desc>
   );
 
-  if (width < 820) {
-    // Compact vertical 4-stage flow. The wide drawing is 1032 units across, so below about 820px its labels shrink under 9px.
-    const W = 342, H = 374, cx = 171;
-    const vArrow = (y1: number, y2: number, label: string, c = MUTED) => [
-      <line key={`${label}-l`} x1={cx} y1={y1} x2={cx} y2={y2 - 2} stroke={c} strokeWidth={1.5} markerEnd={`url(#flow-arrow-v${c === OWN ? "-own" : ""})`} />,
-      <rect key={`${label}-r`} x={cx + 10} y={(y1 + y2) / 2 - 8} width={52} height={16} rx={2} fill={PAPER} />,
-      t(`${label}-t`, cx + 36, (y1 + y2) / 2 + 4, label, { fill: c, fontFamily: MONO, fontSize: 10.5, fontWeight: 600, letterSpacing: "0.06em" }),
-    ];
-    const dots: ReactNode[] = [];
-    for (let j = 0; j < 6; j++) {
-      for (let i = 0; i < 24; i++) {
-        const h1 = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453, f1 = h1 - Math.floor(h1);
-        const h2 = Math.sin(i * 39.346 + j * 11.135) * 24634.6345, f2 = h2 - Math.floor(h2);
-        dots.push(<circle key={`${i}-${j}`} cx={(28 + 12.4 * i).toFixed(1)} cy={(16 + 7.5 * j).toFixed(1)} r={(1 + f1 * 1.1).toFixed(1)}
-          className="diff-dot" fill={f1 > 0.9 ? OWN : INK}
-          style={vars({ "--dx": `${((f1 - 0.5) * 6).toFixed(1)}px`, "--dy": `${((f2 - 0.5) * 6).toFixed(1)}px`, "--drift": "2px",
-            "--dur": `${(3.2 + f2 * 2.4).toFixed(2)}s`, "--delay": `${(-(f1 * 3.8)).toFixed(2)}s`, "--op-lo": "0.14", "--op-mid": "0.42", "--op-hi": "0.78" })} />);
-      }
+  const rect = (key: string, u: number, k: number, sp: Span, fill: string, op: number, tip?: string) => {
+    const [x, y, w, h] = across ? [sp.a, u, Math.max(sp.b - sp.a, 0.6), thick[k]] : [u, sp.a, thick[k], Math.max(sp.b - sp.a, 0.6)];
+    return <rect key={key} x={f(x)} y={f(y)} width={f(w)} height={f(h)} fill={fill} fillOpacity={op}>{tip && <title>{tip}</title>}</rect>;
+  };
+  const ribbons: ReactNode[] = [], spines: ReactNode[] = [];
+  const link = (key: string, k: number, a: Span, b: Span, mine: boolean, pulse: boolean) => {
+    const u0 = U[k] + thick[k], u1 = U[k + 1];
+    ribbons.push(<path key={key} d={band(u0, a.a, a.b, u1, b.a, b.b, across)} fill={mine ? OWN : INK} fillOpacity={mine ? 0.42 : 0.09} />);
+    if (pulse) spines.push(
+      <path key={`${key}-p`} d={spine(u0, (a.a + a.b) / 2, u1, (b.a + b.b) / 2, across)} className="flow-dash" stroke={mine ? "var(--accent-bright)" : INK} strokeOpacity={mine ? 0.95 : 0.4} />
+    );
+  };
+  L.protocols.forEach((p, i) => link(`t-${p.id}`, 0, L.tx[i], L.prot[i], p.sector === HERO, i % 5 === 0 || p.sector === HERO));
+  L.protocols.forEach((p, i) => link(`p-${p.id}`, 1, L.prot[i], L.inSector[p.id], p.sector === HERO, p.sector === HERO));
+  L.sect.forEach((s, i) => link(`s-${s.id}`, 2, s, L.idx[i], s.id === HERO, s.id === HERO || i % 3 === 0));
+
+  const nodes = [
+    rect("tx", U[0], 0, { id: "tx", sector: "", a: v0, b: v1 }, INK, 0.55),
+    ...L.prot.map((sp, i) => rect(sp.id, U[1], 1, sp, sp.sector === HERO ? OWN : INK, sp.sector === HERO ? 1 : 0.5, `${displayName(L.protocols[i])}, ${sp.sector}`)),
+    ...L.sect.map(sp => rect(sp.id, U[2], 2, sp, sp.id === HERO ? OWN : INK, sp.id === HERO ? 1 : 0.62, `${sp.id} ${pp(print.index[sp.id])}`)),
+    ...L.idx.map((sp, i) => rect(`i-${sp.id}`, U[3], 3, sp, sp.id === HERO ? OWN : INK, sp.id === HERO ? 1 : 0.3 + 0.4 * (i % 2))),
+  ];
+
+  // drifting dots: the transactions before the rule counts them
+  const dots: ReactNode[] = [];
+  const cols = across ? 26 : 14, rows = across ? 5 : 22;
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const h1 = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453, f1 = h1 - Math.floor(h1);
+      const h2 = Math.sin(i * 39.346 + j * 11.135) * 24634.6345, f2 = h2 - Math.floor(h2);
+      const u = across ? 34 + (j / (rows - 1)) * 56 : 10 + (i / (cols - 1)) * (U[0] - 24);
+      const c = across ? v0 + 6 + (i / (cols - 1)) * (v1 - v0 - 12) : v0 + 4 + (j / (rows - 1)) * (v1 - v0 - 8);
+      const [x, y] = across ? [c, u] : [u, c];
+      const progress = across ? j / (rows - 1) : i / (cols - 1);
+      dots.push(<circle key={`${i}-${j}`} cx={f(x)} cy={f(y)} r={f(1 + f1 * 1.1)} className="diff-dot" fill={f1 > 0.92 ? OWN : INK}
+        style={vars({ "--dx": `${f((f1 - 0.5) * 8)}px`, "--dy": `${f((f2 - 0.5) * 8)}px`, "--drift": across ? "0px" : `${f(2 + progress * 3)}px`,
+          "--dur": `${(3 + f2 * 1).toFixed(2)}s`, "--delay": `${(-(f1 * 3.5)).toFixed(2)}s`, "--op-lo": "0.12", "--op-hi": f(0.4 + progress * 0.4) })} />);
     }
-    const squares = protocols.slice(0, 48).map((p, i) => (
-      <rect key={p.id} x={24 + 18.5 * (i % 16)} y={102 + 13 * Math.floor(i / 16)} width={12} height={9} rx={1.5}
-        fill={p.sector === HERO ? OWN : INK} fillOpacity={p.sector === HERO ? 0.94 : 0.22} />
-    ));
-    let sx = 24;
-    const bar = sectors.flatMap(([s, v]) => {
-      const bw = 294 * v / 1e6, left = sx, mine = s === HERO;
-      sx += bw;
-      return [
-        <rect key={`${s}-r`} x={left} y={196} width={Math.max(bw - 1, 1)} height={28} rx={1} fill={mine ? OWN : INK} fillOpacity={mine ? 0.94 : 0.18} />,
-        ...(bw >= 44 ? [t(`${s}-t`, left + bw / 2, 214, s, { fill: mine ? OWN_INK : INK, fontFamily: MONO, fontSize: 10.5, fontWeight: 600 })] : []),
-      ];
-    });
+  }
+
+  const halo = "flow-halo";
+  const word = { fontFamily: MONO, fontSize: 11, fontWeight: 600, letterSpacing: "0.08em" };
+  const strong = { fill: INK, fontSize: 13, fontWeight: 500, className: halo };
+
+  if (across) {
+    const mid = W / 2;
     return (
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" style={{ maxWidth: 420, marginInline: "auto" }} aria-labelledby="flow-title flow-desc">
-        {title}
-        {desc}
-        <defs>{head("flow-arrow-v", MUTED)}{head("flow-arrow-v-own", OWN)}</defs>
-        <g fill={INK}>{dots}</g>
-        {t("tx", cx, 70, `${txLabel} in ${WINDOW} days`, { fill: INK, fontSize: 12.5, fontWeight: 500 })}
-        {vArrow(76, 98, "COUNT")}
-        {squares}
-        {t("protocols", cx, 156, `${protocols.length} ${plural(protocols.length, "protocol", "protocols")} · ${int(print.rows)} ${plural(print.rows, "revenue record", "revenue records")}`, { fill: INK, fontSize: 12.5, fontWeight: 500 })}
-        {vArrow(164, 190, "SUM")}
-        {bar}
-        {t("sectors", cx, 242, `${sectors.length} ${plural(sectors.length, "sector", "sectors")} · ${millions(total)} in ${WINDOW} days`, { fill: INK, fontSize: 12.5, fontWeight: 500 })}
-        {vArrow(250, 282, "SHARE", OWN)}
-        <rect x={42} y={288} width={258} height={64} rx={2} fill="var(--accent-surface)" stroke={OWN} strokeWidth={1.5} />
-        {t("hero", cx, 316, `${HERO} ${pp(print.index[HERO])}`, { fill: "var(--accent-bright)", fontFamily: MONO, fontSize: 20, fontWeight: 600 })}
-        {t("share", cx, 338, "its share of the total · published daily", { fontSize: 12 })}
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="flow-title flow-desc">
+        {title}{desc}
+        <g>{dots}</g>
+        {ribbons}{spines}{nodes}
+        {t("tx", mid, 22, `${txLabel} in ${WINDOW} days`, strong)}
+        {t("prot", mid, U[1] + 28, `${protocols.length} ${plural(protocols.length, "protocol", "protocols")} · ${int(print.rows)} ${plural(print.rows, "revenue record", "revenue records")}`, strong)}
+        {t("sect", mid, U[2] + 34, `${sectors.length} ${plural(sectors.length, "sector", "sectors")} · ${millions(total)} in ${WINDOW} days`, strong)}
+        {t("count", W - 16, (U[0] + U[1]) / 2 + 4, "COUNT", { ...word, textAnchor: "end", className: halo })}
+        {t("sum", W - 16, (U[1] + U[2]) / 2 + 20, "SUM", { ...word, textAnchor: "end", className: halo })}
+        {t("share", W - 16, (U[2] + U[3]) / 2 + 16, "SHARE", { ...word, fill: OWN, textAnchor: "end", className: halo })}
+        {t("hero", heroMid, U[3] + 48, `${HERO} ${pp(print.index[HERO])}`, { fill: "var(--accent-bright)", fontFamily: MONO, fontSize: 22, fontWeight: 600 })}
+        {t("hero-sub", heroMid, U[3] + 70, "its share of the total", { fontSize: 12 })}
       </svg>
     );
   }
 
-  const arrow = (x1: number, x2: number, y: number, label: string, c = MUTED) => [
-    <line key={`${label}-l`} x1={x1} y1={y} x2={x2 - 2} y2={y} stroke={c} strokeWidth={1.5} markerEnd={`url(#flow-arrow${c === OWN ? "-own" : ""})`} />,
-    <rect key={`${label}-r`} x={(x1 + x2) / 2 - 26} y={y - 24} width={52} height={16} rx={2} fill={PAPER} />,
-    t(`${label}-t`, (x1 + x2) / 2, y - 12, label, { fill: c, fontFamily: MONO, fontSize: 11, fontWeight: 600, letterSpacing: "0.06em" }),
-  ];
-  const caption = (cx: number, a: string, b: string) => [
-    t(`${cx}-a`, cx, 244, a, { fill: INK, fontSize: 13, fontWeight: 500 }),
-    t(`${cx}-b`, cx, 260, b),
-  ];
-
-  const dots: ReactNode[] = [];
-  for (let j = 0; j < 16; j++) {
-    for (let i = 0; i < 20; i++) {
-      const h1 = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453, f1 = h1 - Math.floor(h1);
-      const h2 = Math.sin(i * 39.346 + j * 11.135) * 24634.6345, f2 = h2 - Math.floor(h2);
-      const progress = i / 19;
-      const amp = (1 - progress * 0.65) * 9;
-      const dx = ((f1 - 0.5) * 2 * amp).toFixed(1), dy = ((f2 - 0.5) * 2 * amp).toFixed(1);
-      const drift = (1.5 + progress * 3).toFixed(1);
-      const animated = (i + j) % 2 === 0;
-      dots.push(<circle key={`${i}-${j}`} cx={(18 + 11 * i).toFixed(1)} cy={(58 + 11 * j).toFixed(1)} r={(1.1 + f1 * 1.15).toFixed(1)}
-        className={animated ? "diff-dot" : undefined} fill={(f1 > 0.91 && progress > 0.55) ? OWN : INK}
-        fillOpacity={animated ? undefined : Number((0.18 + f1 * 0.28).toFixed(2))}
-        style={animated ? vars({ "--dx": `${dx}px`, "--dy": `${dy}px`, "--drift": `${drift}px`, "--dur": `${(3.2 + f2 * 2.4).toFixed(2)}s`,
-          "--delay": `${(-(f1 * 4.2 + progress * 1.6)).toFixed(2)}s`, "--op-lo": (0.12 + f2 * 0.16).toFixed(2),
-          "--op-hi": (0.55 + progress * 0.32).toFixed(2) }) : undefined} />);
-    }
-  }
-
-  const squares = protocols.slice(0, 64).map((p, i) => (
-    <rect key={p.id} x={300 + 20 * (i % 8)} y={61 + 20 * Math.floor(i / 8)} width={14} height={14} rx={1.5}
-      fill={p.sector === HERO ? OWN : INK} fillOpacity={p.sector === HERO ? 0.94 : 0.22}>
-      <title>{`${displayName(p)}, ${p.sector}`}</title>
-    </rect>
-  ));
-  let y = 56, heroY = 140;
-  const stack = sectors.flatMap(([s, v]) => {
-    const h = 168 * v / 1e6, top = y, mine = s === HERO;
-    y += h;
-    if (mine) heroY = Math.min(180, Math.max(100, top + h / 2));
-    return [
-      <rect key={`${s}-r`} x={580} y={top} width={120} height={Math.max(h - 1, 0.8)} rx={1} fill={mine ? OWN : INK} fillOpacity={mine ? 0.94 : 0.16}>
-        <title>{`${s} ${pp(v)}`}</title>
-      </rect>,
-      ...(h >= 15 ? [t(`${s}-t`, 640, top + h / 2 + 4, s, { fill: mine ? OWN_INK : INK, fontFamily: MONO, fontSize: 11, fontWeight: 600 })] : []),
-    ];
-  });
-
-  const pulse = (x1: number, x2: number, y: number, delay: number, c = MUTED) => (
-    <circle key={`pulse-${x1}`} cx={x1} cy={y} r={2.6} fill={c} className="flow-pulse" style={vars({ "--travel": `${x2 - x1 - 6}px`, "--pdelay": `${delay}s` })} />
-  );
-
+  const top = 22, cap = H - 30;
+  const stage = (k: number) => U[k] + thick[k] / 2;
+  const between = (k: number) => (U[k] + thick[k] + U[k + 1]) / 2;
   return (
-    <svg width={1032} height={268} viewBox="0 0 1032 268" role="img" aria-labelledby="flow-title flow-desc">
-      {title}
-      {desc}
-      <defs>{head("flow-arrow", MUTED)}{head("flow-arrow-own", OWN)}</defs>
-      {([[126, "Transactions"], [378, "Protocols"], [640, "Sectors"], [906, "Index"]] as const).map(([cx, s]) => t(s, cx, 32, s, { fontWeight: 500 }))}
-      {arrow(236, 296, 140, "COUNT")}{arrow(460, 580, 140, "SUM")}{arrow(700, 808, heroY, "SHARE", OWN)}
-      {pulse(236, 296, 140, 0, MUTED)}{pulse(460, 580, 140, 0.9, MUTED)}{pulse(700, 808, heroY, 1.8, OWN)}
-      <g fill={INK}>{dots}</g>
-      {squares}
-      {stack}
-      <rect x={808} y={heroY - 44} width={196} height={88} rx={2} fill="var(--accent-surface)" stroke={OWN} strokeWidth={1.5} />
-      {t("hero", 906, heroY - 4, `${HERO} ${pp(print.index[HERO])}`, { fill: "var(--accent-bright)", fontFamily: MONO, fontSize: 22, fontWeight: 600 })}
-      {t("share", 906, heroY + 20, "its share of the total", { fontSize: 13 })}
-      {t("tx", 126, 244, txLabel, { fill: INK, fontSize: 13, fontWeight: 500 })}
-      {t("tx-days", 126, 260, `in ${WINDOW} days`)}
-      {caption(378, `${protocols.length} ${plural(protocols.length, "protocol", "protocols")}`, `${int(print.rows)} ${plural(print.rows, "revenue record", "revenue records")}`)}
-      {caption(640, `${sectors.length} ${plural(sectors.length, "sector", "sectors")}`, `${millions(total)} in ${WINDOW} days`)}
-      {caption(906, "one number per sector", "published once a day")}
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="flow-title flow-desc">
+      {title}{desc}
+      <g>{dots}</g>
+      {ribbons}{spines}{nodes}
+      {t("st0", U[0] / 2, top, "Transactions", { fontWeight: 500, fill: INK })}
+      {t("st1", stage(1), top, "Protocols", { fontWeight: 500, fill: INK })}
+      {t("st2", stage(2), top, "Sectors", { fontWeight: 500, fill: INK })}
+      {t("st3", stage(3), top, "Index", { fontWeight: 500, fill: INK })}
+      {t("count", between(0), top, "COUNT", word)}
+      {t("sum", between(1), top, "SUM", word)}
+      {t("share", between(2), top, "SHARE", { ...word, fill: OWN })}
+      {L.sect.filter(s => s.b - s.a >= 13).map(s => t(`l-${s.id}`, U[2] + thick[2] + 8, (s.a + s.b) / 2 + 4, `${s.id} ${pp(print.index[s.id])}`,
+        { fill: s.id === HERO ? "var(--accent-bright)" : INK, fontFamily: MONO, fontSize: 11, fontWeight: 600, textAnchor: "start", className: halo }))}
+      {t("hero", U[3] + thick[3] + 20, heroMid - 2, `${HERO} ${pp(print.index[HERO])}`, { fill: "var(--accent-bright)", fontFamily: MONO, fontSize: 24, fontWeight: 600, textAnchor: "start" })}
+      {t("hero-sub", U[3] + thick[3] + 20, heroMid + 20, "its share of the total", { fontSize: 13, textAnchor: "start" })}
+      {t("tx", U[0] / 2, cap, txLabel, { fill: INK, fontSize: 13, fontWeight: 500 })}
+      {t("tx-days", U[0] / 2, cap + 16, `in ${WINDOW} days`)}
+      {t("c1a", stage(1), cap, `${protocols.length} ${plural(protocols.length, "protocol", "protocols")}`, { fill: INK, fontSize: 13, fontWeight: 500 })}
+      {t("c1b", stage(1), cap + 16, `${int(print.rows)} ${plural(print.rows, "revenue record", "revenue records")}`)}
+      {t("c2a", stage(2), cap, `${sectors.length} ${plural(sectors.length, "sector", "sectors")}`, { fill: INK, fontSize: 13, fontWeight: 500 })}
+      {t("c2b", stage(2), cap + 16, `${millions(total)} in ${WINDOW} days`)}
+      {t("c3a", stage(3) + 40, cap, "one number per sector", { fill: INK, fontSize: 13, fontWeight: 500 })}
+      {t("c3b", stage(3) + 40, cap + 16, "published once a day")}
     </svg>
   );
 }
@@ -164,7 +192,7 @@ function Worked({ print, registry }: { print: Print; registry: Protocol[] }) {
   return (
     <>
       <p className="worked">{`${HERO}: ${millions(mine)} ÷ ${millions(total)} = ${share}`}</p>
-      <p className="worked-note">{`Every $1M that shifts into ${HERO} moves the index roughly +${perMillion} pp. Measured over ${WINDOW} days to ${print.data_day}, with zero token emissions or unlock noise.`}</p>
+      <p className="worked-note">{`Every $1M that shifts into ${HERO} moves the index roughly +${perMillion} pp. Measured over ${WINDOW} days to ${print.data_day}, counting fees paid on chain and no token emissions.`}</p>
     </>
   );
 }

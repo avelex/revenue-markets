@@ -55,6 +55,12 @@ type ChartTokens = {
   mono: string;
 };
 
+// The chart takes rgba strings; the accent token is a #rrggbb hex.
+const withAlpha = (hex: string, a: number) => {
+  const n = parseInt(hex.replace("#", ""), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+};
+
 function readTokens(): ChartTokens {
   if (typeof window === "undefined") {
     return {
@@ -65,7 +71,7 @@ function readTokens(): ChartTokens {
       muted: "#adaeb3",
       rule: "#2a2a2e",
       ruleStrong: "#494950",
-      accent: "#ef5436",
+      accent: "#c9a45a",
       long: "#34d399",
       short: "#fb7185",
       fail: "#f87171",
@@ -82,7 +88,7 @@ function readTokens(): ChartTokens {
     muted: pick("--muted", "#adaeb3"),
     rule: pick("--rule", "#2a2a2e"),
     ruleStrong: pick("--rule-strong", "#494950"),
-    accent: pick("--accent", "#ef5436"),
+    accent: pick("--accent", "#c9a45a"),
     long: pick("--long", "#34d399"),
     short: pick("--short", "#fb7185"),
     fail: pick("--fail", "#f87171"),
@@ -193,8 +199,8 @@ export function TradingViewPriceChart({
 
     const poolSeries = chart.addSeries(AreaSeries, {
       lineColor: tokens.accent,
-      topColor: "rgba(239, 84, 54, 0.20)",
-      bottomColor: "rgba(239, 84, 54, 0.0)",
+      topColor: withAlpha(tokens.accent, 0.2),
+      bottomColor: withAlpha(tokens.accent, 0),
       lineWidth: 2,
       priceLineVisible: true,
       priceLineColor: tokens.accent,

@@ -1,6 +1,8 @@
 import { Link } from "react-router";
+import { SectorDial } from "../components/SectorDial";
+import type { Loaded, Print } from "../lib/data";
 
-export function Closing() {
+export function Closing({ print }: { print: Loaded<Print> }) {
   return (
     <div className="cta-grid">
       <div className="cta-copy">
@@ -10,9 +12,7 @@ export function Closing() {
           <Link className="btn-primary" to="/trade">Start Trading</Link>
         </div>
       </div>
-      <div className="cta-media">
-        <img src="/assets/cta-signal.jpg" srcSet="/assets/cta-signal-800.jpg 800w, /assets/cta-signal.jpg 1376w" sizes="(max-width: 900px) 100vw, 50vw" width="1376" height="768" loading="lazy" decoding="async" alt="High-angle grainy black-and-white photograph of an empty crosswalk cut by a sharp diagonal beam of light" />
-      </div>
+      <SectorDial index={print.status === "ready" ? print.data.index : null} className="cta-dial" />
     </div>
   );
 }

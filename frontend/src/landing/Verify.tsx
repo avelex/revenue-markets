@@ -208,7 +208,7 @@ export function Verify({ data, loadRows = rowsOf, loadTxs = jsonl<Tx> }: { data:
               {days.map(d => <option key={d}>{d}</option>)}
             </select></label>
           </div>
-          <div className={`receipt-body${view.busy && !failed ? " is-busy" : ""}`}>
+          <div className={`receipt-body${view.busy && !failed ? " is-busy" : ""}`} data-ui>
             <div id="row" className="row" aria-live="polite" aria-busy={view.busy && !failed}>
               {failed ? <Fail message={`The revenue records could not be loaded (${data.message}).`} /> : view.row}
             </div>

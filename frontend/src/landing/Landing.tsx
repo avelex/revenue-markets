@@ -43,7 +43,7 @@ export default function Landing() {
         <Verify data={board} />
       </main>
       <Footer inert={menu}>
-        <Closing />
+        <Closing print={print} />
       </Footer>
     </>
   );

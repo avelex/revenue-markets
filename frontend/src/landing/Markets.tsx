@@ -130,7 +130,7 @@ export function Markets({ data }: { data: Loaded<Board> }) {
           <h2 id="leader">{leader ? `${leader[0]} earns the largest share: ${pp(leader[1])} pp` : "Which sector is winning"}</h2>
           <p className="muted">Each index covers the registered protocols: major Solana protocols whose revenue can be computed from public chain data. <code>{HERO}</code> is the market open on devnet.</p>
         </div>
-        <div id="boardbody">
+        <div id="boardbody" data-ui>
           {data.status === "loading" && (
             <>
               <div className="spotlight-chart" aria-hidden="true">
