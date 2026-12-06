@@ -75,11 +75,12 @@ function layout(print: Print, registry: Protocol[], v0: number, v1: number) {
 function Flow({ print, registry, width, txLabel }: { print: Print; registry: Protocol[]; width: number; txLabel: string }) {
   // the wide drawing needs about 0.2 of its width for the "APPS 31.35" label at 24px, so it starts at 900
   const across = width < 900;
+  const phone = width < 520;
   const W = Math.max(280, width);
-  const H = across ? 560 : 360;
+  const H = phone ? 392 : across ? 560 : 360;
   // stage positions along the flow, and the cross extent
-  const [v0, v1] = across ? [16, W - 16] : [44, H - 52];
-  const U = across ? [104, 214, 338, 446] : [W * 0.17, W * 0.39, W * 0.62, W * 0.8];
+  const [v0, v1] = across ? [12, W - 12] : [44, H - 52];
+  const U = phone ? [74, 158, 244, 322] : across ? [104, 214, 338, 446] : [W * 0.17, W * 0.39, W * 0.62, W * 0.8];
   const thick = [6, 8, 12, 14];
   const L = layout(print, registry, v0, v1);
   const { sectors, protocols, total } = L;
@@ -116,11 +117,11 @@ function Flow({ print, registry, width, txLabel }: { print: Print; registry: Pro
 
   // drifting dots: the transactions before the rule counts them
   const dots: ReactNode[] = [];
-  const cols = across ? 26 : 14, rows = across ? 5 : 22;
+  const cols = phone ? 20 : across ? 26 : 14, rows = phone ? 3 : across ? 5 : 22;
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < cols; i++) {
       const h1 = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453, f1 = h1 - Math.floor(h1);
-      const u = across ? 34 + (j / (rows - 1)) * 56 : 10 + (i / (cols - 1)) * (U[0] - 24);
+      const u = phone ? 32 + (j / (rows - 1)) * 30 : across ? 34 + (j / (rows - 1)) * 56 : 10 + (i / (cols - 1)) * (U[0] - 24);
       const c = across ? v0 + 6 + (i / (cols - 1)) * (v1 - v0 - 12) : v0 + 4 + (j / (rows - 1)) * (v1 - v0 - 8);
       const [x, y] = across ? [c, u] : [u, c];
       const progress = across ? j / (rows - 1) : i / (cols - 1);
@@ -140,14 +141,14 @@ function Flow({ print, registry, width, txLabel }: { print: Print; registry: Pro
         {title}{desc}
         <g>{dots}</g>
         {ribbons}{spines}{nodes}
-        {t("tx", mid, 22, `${txLabel} in ${WINDOW} days`, strong)}
-        {t("prot", mid, U[1] + 28, `${protocols.length} ${plural(protocols.length, "protocol", "protocols")} · ${int(print.rows)} ${plural(print.rows, "revenue record", "revenue records")}`, strong)}
-        {t("sect", mid, U[2] + 34, `${sectors.length} ${plural(sectors.length, "sector", "sectors")} · ${millions(total)} in ${WINDOW} days`, strong)}
-        {t("count", W - 16, (U[0] + U[1]) / 2 + 4, "COUNT", { ...word, textAnchor: "end", className: halo })}
-        {t("sum", W - 16, (U[1] + U[2]) / 2 + 20, "SUM", { ...word, textAnchor: "end", className: halo })}
-        {t("share", W - 16, (U[2] + U[3]) / 2 + 16, "SHARE", { ...word, fill: OWN, textAnchor: "end", className: halo })}
-        {t("hero", heroMid, U[3] + 48, `${HERO} ${pp(print.index[HERO])}`, { fill: "var(--accent-bright)", fontFamily: MONO, fontSize: 22, fontWeight: 600 })}
-        {t("hero-sub", heroMid, U[3] + 70, "its share of the total", { fontSize: 12 })}
+        {t("tx", mid, phone ? 18 : 22, `${txLabel} in ${WINDOW} days`, strong)}
+        {t("prot", mid, U[1] + (phone ? 24 : 28), `${protocols.length} ${plural(protocols.length, "protocol", "protocols")} · ${int(print.rows)} ${plural(print.rows, "revenue record", "revenue records")}`, strong)}
+        {t("sect", mid, U[2] + (phone ? 28 : 34), `${sectors.length} ${plural(sectors.length, "sector", "sectors")} · ${millions(total)} in ${WINDOW} days`, strong)}
+        {t("count", W - 12, (U[0] + U[1]) / 2 + 4, "COUNT", { ...word, textAnchor: "end", className: halo })}
+        {t("sum", W - 12, (U[1] + U[2]) / 2 + (phone ? 14 : 20), "SUM", { ...word, textAnchor: "end", className: halo })}
+        {t("share", W - 12, (U[2] + U[3]) / 2 + (phone ? 12 : 16), "SHARE", { ...word, fill: OWN, textAnchor: "end", className: halo })}
+        {t("hero", heroMid, U[3] + (phone ? 40 : 48), `${HERO} ${pp(print.index[HERO])}`, { fill: "var(--accent-bright)", fontFamily: MONO, fontSize: phone ? 20 : 22, fontWeight: 600 })}
+        {t("hero-sub", heroMid, U[3] + (phone ? 58 : 70), "its share of the total", { fontSize: 12 })}
       </svg>
     );
   }
@@ -241,11 +242,14 @@ export function Calc({ data, loadRows = rowsOf }: { data: Loaded<Board>; loadRow
             {data.status === "ready" && width > 0 && <Flow print={data.data[0]} registry={data.data[1]} width={width} txLabel={txLabel} />}
           </div>
           {data.status === "ready" && (
-            <button type="button" className="motion-toggle" onClick={() => setPaused(!paused)}>
-              <span className="btn-labels">
-                <span data-hidden={paused ? "" : undefined} aria-hidden={paused || undefined}>Pause animation</span>
-                <span data-hidden={!paused ? "" : undefined} aria-hidden={!paused || undefined}>Play animation</span>
-              </span>
+            <button
+              type="button"
+              className="motion-toggle"
+              aria-pressed={paused}
+              aria-label={paused ? "Play flow animation" : "Pause flow animation"}
+              onClick={() => setPaused(!paused)}
+            >
+              {paused ? "Play flow" : "Pause flow"}
             </button>
           )}
         </div>

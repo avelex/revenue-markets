@@ -15,7 +15,7 @@ export function Header({ menu, setMenu }: Props) {
     const watch = new IntersectionObserver(hits => {
       for (const h of hits) if (h.isIntersecting) setCurrent(h.target.id);
     }, { rootMargin: "-50% 0px -50% 0px" });
-    document.querySelectorAll("main > section").forEach(sec => watch.observe(sec));
+    document.querySelectorAll("main > section, footer#start").forEach(sec => watch.observe(sec));
     return () => watch.disconnect();
   }, []);
 

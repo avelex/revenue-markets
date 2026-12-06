@@ -41,7 +41,8 @@ export function SectorDial({ index, half = false, className = "" }: { index: Rec
   const cx = w / 2, cy = half ? h : h / 2;
   const hole = R * (half ? 0.26 : 0.28), round = Math.max(4, R * 0.022), gap = Math.max(2, R * 0.008);
   const span = half ? Math.PI : TAU, start = half ? Math.PI : -Math.PI / 2 - span / n / 2;
-  const labels = R >= 180;
+  const labels = R >= 135;
+  const compact = R < 175;
   const label = sectors.length > 0 ? `Sector indexes: ${sectors.map(([s, v]) => `${s} ${pp(v)} pp`).join(", ")}` : "Sector indexes";
 
   const parts = R > 40 ? Array.from({ length: n }, (_, i) => {
@@ -49,8 +50,8 @@ export function SectorDial({ index, half = false, className = "" }: { index: Rec
     const a0 = start + (span * i) / n, a1 = a0 + span / n, mid = (a0 + a1) / 2;
     const inner = hole + round / 2, outer = R - round / 2;
     // labels sit on the tile's outer band, so a petal stops short of them
-    const lr = R - Math.max(32, R * 0.13);
-    const top = labels ? lr - 22 - 26 * Math.abs(Math.cos(mid)) : outer - R * 0.04;
+    const lr = R - Math.max(compact ? 22 : 32, R * (compact ? 0.145 : 0.13));
+    const top = labels ? lr - (compact ? 18 : 22) - (compact ? 18 : 26) * Math.abs(Math.cos(mid)) : outer - R * 0.04;
     const petal = s ? inner + Math.max(round * 2, (top - inner) * Math.sqrt(v / max)) : inner;
     const mine = s === HERO;
     const tx = cx + lr * Math.cos(mid), ty = cy + lr * Math.sin(mid);
@@ -61,7 +62,7 @@ export function SectorDial({ index, half = false, className = "" }: { index: Rec
         {labels && s && (
           <text x={tx} y={ty} textAnchor="middle">
             <tspan x={tx} dy="-0.15em" className="dial-num">{pp(v)}</tspan>
-            <tspan x={tx} dy="1.35em" className="dial-name">{s}</tspan>
+            <tspan x={tx} dy="1.3em" className="dial-name">{s}</tspan>
           </text>
         )}
       </g>
@@ -69,7 +70,7 @@ export function SectorDial({ index, half = false, className = "" }: { index: Rec
   }) : null;
 
   return (
-    <div ref={ref} className={`dial${half ? " dial-half" : ""} ${className}`}>
+    <div ref={ref} className={`dial${half ? " dial-half" : ""}${compact ? " is-compact" : ""} ${className}`}>
       {w > 0 && h > 0 && (
         <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={label}>
           {parts}

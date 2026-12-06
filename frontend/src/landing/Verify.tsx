@@ -29,18 +29,37 @@ function ShareVisual({ protocol, day, dayRows, registry }: { protocol: Protocol;
   if (!topPeers.length) return null;
   const maxRev = Math.max(1, ...topPeers.map(p => p.rev));
   const shareOf = (rev: number) => (sectorTotal > 0 ? `${(100 * rev / sectorTotal).toFixed(0)}%` : "0%");
-  const BAR_X = W < 340 ? 96 : 132;
-  const VALUE_W = W < 340 ? 96 : 114;
-  const maxChars = W < 340 ? 11 : 16;
+  const narrow = W < 380;
+  const BAR_X = 132;
+  const VALUE_W = 122;
+  const maxChars = 16;
+  const rowH = narrow ? 36 : 26;
+  const svgH = Math.max(82, topPeers.length * rowH);
   return (
     <div className="share-visual" ref={box}>
       <p className="tx-head">{`${protocol.sector} revenue breakdown on ${day} (${compact(sectorTotal)} total)`}</p>
       {W > 0 && (
-        <svg width={W} height={Math.max(82, topPeers.length * 26)} viewBox={`0 0 ${W} ${Math.max(82, topPeers.length * 26)}`} role="img"
+        <svg width={W} height={svgH} viewBox={`0 0 ${W} ${svgH}`} role="img"
           aria-label={`${protocol.sector} revenue on ${day}: ${topPeers.map(p => `${p.name} ${compact(p.rev)}, ${shareOf(p.rev)}`).join("; ")}`}>
           {topPeers.map((p, i) => {
-            const avail = Math.max(12, W - BAR_X - VALUE_W);
-            const y = i * 26, bw = Math.max(4, Math.round(avail * p.rev / maxRev)), mineRow = p.id === protocol.id;
+            const y = i * rowH, mineRow = p.id === protocol.id;
+            if (narrow) {
+              const bw = Math.max(4, Math.round((W - 2) * p.rev / maxRev));
+              return (
+                <Fragment key={p.id}>
+                  <text x={0} y={y + 12} fill={mineRow ? "var(--ink)" : "var(--muted)"} fontFamily="var(--mono)" fontSize={12} fontWeight={mineRow ? 600 : 400}>
+                    <title>{p.name}</title>
+                    {truncateGraphemes(p.name, 20)}
+                  </text>
+                  <text x={W - 2} y={y + 12} textAnchor="end" fill={mineRow ? "var(--accent-bright)" : "var(--muted)"} fontFamily="var(--mono)" fontSize={12} fontWeight={mineRow ? 600 : 400}>
+                    {`${compact(p.rev)} (${shareOf(p.rev)})`}
+                  </text>
+                  <rect x={0} y={y + 18} width={bw} height={8} rx={1.5} fill={mineRow ? "var(--accent)" : "var(--rule-strong)"} />
+                </Fragment>
+              );
+            }
+            const avail = Math.max(12, W - BAR_X - VALUE_W - 10);
+            const bw = Math.max(4, Math.round(avail * p.rev / maxRev));
             return (
               <Fragment key={p.id}>
                 <text x={0} y={y + 12} fill={mineRow ? "var(--ink)" : "var(--muted)"} fontFamily="var(--mono)" fontSize={12} fontWeight={mineRow ? 600 : 400}>
@@ -188,8 +207,8 @@ export function Verify({ data, loadRows = rowsOf, loadTxs = jsonl<Tx> }: { data:
     <section id="verify">
       <div className="wrap">
         <div className="section-head">
-          <h2>{`Check any revenue record of the last ${WINDOW} days down to its transactions`}</h2>
-          <p className="muted">Choose a sector, a protocol and a day. You get that protocol's revenue record for the day and the transactions behind it.</p>
+          <h2>Verify any revenue record to the transaction</h2>
+          <p className="muted">{`Choose a sector, protocol, and day from the last ${WINDOW} days to inspect its revenue record and raw transactions.`}</p>
         </div>
         <div className="receipt">
           <div className="picks">
