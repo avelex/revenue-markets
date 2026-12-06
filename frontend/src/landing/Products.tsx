@@ -72,7 +72,7 @@ const ticket = (print: Print) => (w: number) => {
     <>
       <rect x={0.75} y={0.75} width={w - 1.5} height={VIS_H - 1.5} rx={2} fill="none" stroke="currentColor" strokeWidth={1.5} />
       <text x={12} y={20} fontSize={12} fontWeight={600} fill="currentColor">{`${HERO}-PERP`}</text>
-      <text x={w - 12} y={20} fontSize={10} fontWeight={500} textAnchor="end" fill="currentColor" fillOpacity={0.7}>{`${WINDOW}D INDEX`}</text>
+      <text x={w - 12} y={20} fontSize={10} fontWeight={500} textAnchor="end" fill="currentColor" fillOpacity={0.8}>{`${WINDOW}D INDEX`}</text>
       {nums.length > 1 && <path d={d} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />}
       <rect x={12} y={60} width={half} height={18} rx={2} fill="currentColor" />
       <text x={12 + half / 2} y={73} fontSize={10} fontWeight={600} textAnchor="middle" fill="var(--poster)">LONG</text>
@@ -88,7 +88,7 @@ const feed = (print: Print, registry: Protocol[]) => (w: number) => {
   const rev = (id: string) => Number(print.window_revenue[id]) || 0;
   const top = registry.filter(p => p.id in print.window_revenue).sort((a, b) => rev(b.id) - rev(a.id)).slice(0, 3);
   // the consumers' labels set the right edge; the index sits midway, so the protocol names take what is left
-  const rx = w - Math.max(...USES.map(u => u.length)) * 6.1 - 12, lx = rx - 92, cx = (lx + rx) / 2, cy = VIS_H / 2, pw = 52;
+  const rx = w - Math.max(...USES.map(u => u.length)) * 6.1 - 12, lx = Math.max(rx - 92, 8), cx = (lx + rx) / 2, cy = VIS_H / 2, pw = 52;
   const ys = [14, cy, VIS_H - 14];
   const curve = (x0: number, y0: number, x1: number, y1: number) => `M${x0} ${y0}C${(x0 + x1) / 2} ${y0} ${(x0 + x1) / 2} ${y1} ${x1} ${y1}`;
   const chars = Math.floor((lx - 10) / 6.1);
@@ -100,7 +100,7 @@ const feed = (print: Print, registry: Protocol[]) => (w: number) => {
           <path d={curve(cx + pw / 2, cy, rx, y)} fill="none" stroke="currentColor" strokeWidth={1.25} strokeOpacity={0.55} />
           <circle cx={lx} cy={y} r={3} fill="currentColor" />
           <circle cx={rx} cy={y} r={3} fill="currentColor" />
-          {top[i] && <text x={lx - 8} y={y + 3.5} fontSize={10} fontWeight={500} textAnchor="end" fill="currentColor">{clip(displayName(top[i]), chars)}</text>}
+          {top[i] && chars >= 6 && <text x={lx - 8} y={y + 3.5} fontSize={10} fontWeight={500} textAnchor="end" fill="currentColor">{clip(displayName(top[i]), chars)}</text>}
           <text x={rx + 8} y={y + 3.5} fontSize={10} fontWeight={500} fill="currentColor">{USES[i]}</text>
         </g>
       ))}

@@ -398,8 +398,8 @@ header nav a[aria-current] { color: var(--ink); text-decoration: underline; }
   position: relative;
   overflow: hidden;
   padding: calc(var(--nav-h) + 44px) 0 36px;
-  height: 100svh;
-  min-height: 560px;
+  /* at least one screen, and taller when zoom or a large font needs it: a fixed height cut the tape off */
+  min-height: max(560px, 100svh);
   display: flex;
   align-items: stretch;
   isolation: isolate;
@@ -1182,7 +1182,6 @@ table {
   width: 100%;
 }
 
-.list table { table-layout: fixed; }
 
 .list th {
   text-align: left;
@@ -1205,6 +1204,9 @@ table {
 .list th.num,
 .list td.num {
   text-align: right;
+  /* the amount gives way, never the signature or asset beside it */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .tx-foot {
@@ -1372,7 +1374,8 @@ footer.closing > .wrap {
 /* ==========================================================================
    RESPONSIVE BREAKPOINTS (1440 / 1024 / 820 / 390)
    ========================================================================== */
-@media (max-width: 1100px) {
+/* 11 tiles stop fitting the seven-letter tickers (PREDICT, PRIVACY) below about 1320px */
+@media (max-width: 1320px) {
   .tape { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .idx-tile-total { display: flex; }
 }
@@ -1425,7 +1428,6 @@ footer.closing > .wrap {
   #hero { padding-top: calc(var(--nav-h) + 32px); }
   .hero-eyebrow { font-size: 0.6875rem; margin-bottom: 14px; }
   .lead { font-size: 1.0625rem; margin-bottom: 20px; }
-  #hero { height: auto; min-height: 100svh; }
   #hero h1 { margin-bottom: 12px; }
   #hero .lead { margin-bottom: 16px; }
   .hero-copy { padding-block: 24px; }

@@ -73,7 +73,8 @@ function layout(print: Print, registry: Protocol[], v0: number, v1: number) {
 }
 
 function Flow({ print, registry, width, txLabel }: { print: Print; registry: Protocol[]; width: number; txLabel: string }) {
-  const across = width < 820;
+  // the wide drawing needs about 0.2 of its width for the "APPS 31.35" label at 24px, so it starts at 900
+  const across = width < 900;
   const W = Math.max(280, width);
   const H = across ? 560 : 360;
   // stage positions along the flow, and the cross extent

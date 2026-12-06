@@ -70,11 +70,6 @@ function TxTable({ list, row, file }: { list: Tx[]; row: Row; file: string }) {
         <>
           <div className="list">
             <table>
-              <colgroup>
-                <col style={{ width: "36%" }} />
-                <col style={{ width: "18%" }} />
-                <col style={{ width: "46%" }} />
-              </colgroup>
               <thead>
                 <tr>{["Signature", "Asset", "Native amount"].map((t, i) => <th key={t} scope="col" className={i === 2 ? "num" : ""}>{t}</th>)}</tr>
               </thead>
@@ -193,7 +188,7 @@ export function Verify({ data, loadRows = rowsOf, loadTxs = jsonl<Tx> }: { data:
     <section id="verify">
       <div className="wrap">
         <div className="section-head">
-          <h2>You can check every revenue record down to the transaction</h2>
+          <h2>{`Check any revenue record of the last ${WINDOW} days down to its transactions`}</h2>
           <p className="muted">Choose a sector, a protocol and a day. You get that protocol's revenue record for the day and the transactions behind it.</p>
         </div>
         <div className="receipt">
