@@ -19,8 +19,10 @@ export function ContourGround() {
     const src = new URL("/assets/effects/fx.js", location.origin).href;
     // mount only while this effect is live; a cleanup that runs first (StrictMode) never mounts at all
     const api = import(/* @vite-ignore */ src)
-      .then((fx: { mount: (el: Element, id: string, o: object) => Promise<{ destroy: () => void }> }) =>
+      .then((fx: { mount: (el: Element, id: string, o: object) => Promise<{ pause: () => void; destroy: () => void }> }) =>
         live ? fx.mount(el, "contour-lines", { palette: palette(), params: PARAMS, seed: 21 }) : null)
+      // speed 0 draws the same frame forever: pause the frame loop. A paused effect still draws once on show and on resize.
+      .then(a => { a?.pause(); return a; })
       .catch(() => null);
     return () => { live = false; api.then(a => a?.destroy()); };
   }, []);

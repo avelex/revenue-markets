@@ -454,7 +454,7 @@ header nav a[aria-current] { color: var(--ink); text-decoration: underline; }
 
 .hero-copy .actions { justify-content: center; }
 
-/* the hero enters once: the words rise, the dial's petals grow from its centre */
+/* the hero enters once: the words rise */
 html.m-enter #hero[data-enter] .hero-copy > * {
   animation: rise 620ms var(--ease-out) both;
 }
@@ -611,21 +611,8 @@ html.m-enter #hero[data-enter] .hero-copy > :nth-child(4) { animation-delay: 180
   font-weight: 600;
 }
 
-/* Diffusion particle animation on Transactions stage (transform + opacity only) */
-.diff-dot {
-  animation: diffuse-grain var(--dur, 4.4s) ease-in-out var(--delay, 0s) infinite alternate;
-}
-
-@keyframes diffuse-grain {
-  from {
-    transform: translate(var(--dx, 0px), var(--dy, 0px));
-    opacity: var(--op-lo, 0.14);
-  }
-  to {
-    transform: translate(var(--drift, 3px), 0px);
-    opacity: var(--op-hi, 0.62);
-  }
-}
+/* Transactions stage: static dots, brighter toward the rule */
+.diff-dot { opacity: var(--op-hi, 0.62); }
 
 /* Sector dial (polar area: equal slices, petals by index) */
 /* the SVG is drawn at the measured box, so it must not size that box itself */
@@ -705,17 +692,9 @@ html.m-enter #hero[data-enter] .hero-ground { animation: hero-bg-in 900ms var(--
   flex-direction: column;
   justify-content: space-between;
   gap: 28px;
-  transition: transform 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
 }
 .product-card.poster-perps { --poster: var(--poster-perps); }
 .product-card.poster-oracle { --poster: var(--poster-oracle); }
-
-@media (hover: hover) and (pointer: fine) {
-  .product-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 14px 32px -18px color-mix(in srgb, var(--poster) 70%, transparent);
-  }
-}
 
 .product-body {
   display: flex;
@@ -808,7 +787,12 @@ html.m-enter #hero[data-enter] .hero-ground { animation: hero-bg-in 900ms var(--
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.25em;
-  transition: gap 160ms var(--ease-out), text-decoration-thickness 160ms ease;
+  transition: text-decoration-thickness 160ms ease;
+}
+
+.product-link > span {
+  display: inline-block;
+  transition: transform 160ms var(--ease-out);
 }
 
 .product-card .product-link:focus-visible { outline-color: var(--poster-ink); }
@@ -816,9 +800,9 @@ html.m-enter #hero[data-enter] .hero-ground { animation: hero-bg-in 900ms var(--
 @media (hover: hover) and (pointer: fine) {
   .product-link:hover {
     color: var(--poster-ink);
-    gap: 10px;
     text-decoration-thickness: 2px;
   }
+  .product-link:hover > span { transform: translateX(4px); }
 }
 
 /* ==========================================================================
@@ -835,8 +819,8 @@ html.m-enter #hero[data-enter] .hero-ground { animation: hero-bg-in 900ms var(--
   width: 100%;
 }
 
-.diagram.paused .diff-dot,
-.diagram.paused .flow-dash { animation-play-state: paused; }
+.diagram.paused .flow-dash,
+.diagram[data-offscreen="true"] .flow-dash { animation-play-state: paused; }
 
 .motion-toggle {
   display: flex;
@@ -1373,12 +1357,12 @@ footer.closing > .wrap {
 
 .footer-legal p { margin: 0; max-width: none; }
 
-/* Loading skeletons (shape-matched, GPU-only opacity pulse, reduced-motion safe) */
+/* Loading skeletons (shape-matched, static) */
 .skel {
   display: block;
   border-radius: var(--radius);
   background: var(--surface-alt);
-  animation: skel-pulse 1.4s ease-in-out infinite alternate;
+  opacity: 0.72;
 }
 
 .skel-inline {
@@ -1386,15 +1370,10 @@ footer.closing > .wrap {
   vertical-align: middle;
 }
 
-@keyframes skel-pulse {
-  from { opacity: 0.48; }
-  to { opacity: 0.92; }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .skel { animation: none; opacity: 0.72; }
-  .diff-dot, .flow-dash, .hero-copy > *, .hero-ground { animation: none !important; }
+  .flow-dash, .hero-copy > *, .hero-ground { animation: none !important; }
   .motion-toggle { display: none; }
+  .product-link:hover > span { transform: none; }
   .btn-primary:active,
   .nav-cta:active,
   .nav-toggle:active,
@@ -1800,17 +1779,12 @@ main.tr-main > section.tr-ticker {
   border-radius: var(--radius);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.58);
   overflow: hidden;
-  transform-origin: top left;
   opacity: 1;
-  transform: scale(1) translateY(0);
-  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+  transition: opacity 150ms var(--ease-out);
 }
 
 @starting-style {
-  .tr-market-menu {
-    opacity: 0;
-    transform: scale(0.96) translateY(-4px);
-  }
+  .tr-market-menu { opacity: 0; }
 }
 
 .tr-market-menu-head {
@@ -2221,7 +2195,6 @@ main.tr-main > section.tr-ticker {
   inset: 0;
   width: 100%;
   transform-origin: right center;
-  transition: transform 200ms var(--ease-out);
   z-index: -1;
   pointer-events: none;
 }
@@ -3127,12 +3100,10 @@ main.tr-main > section.tr-ticker {
 .tr-error-box p { margin: 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .tr-market-menu,
   .tr-dialog {
     transition: opacity 180ms ease;
   }
-  .tr-caret,
-  .tr-depth-bar {
+  .tr-caret {
     transition: none;
   }
   .tr-btn-ghost:active,
@@ -3148,7 +3119,6 @@ main.tr-main > section.tr-ticker {
     transform: none;
   }
   @starting-style {
-    .tr-market-menu,
     .tr-dialog[open] {
       opacity: 0;
       transform: none;

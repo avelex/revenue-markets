@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usd } from "../lib/format";
 import type { MarketView, OrderQuoteResult, TraderAccountView } from "./contract";
 import { CONTRACT_USD } from "./markets";
@@ -7,6 +7,7 @@ import type { Side } from "./types";
 const SLIPPAGES = [0.5, 1.0, 2.0, 5.0] as const;
 
 type Props = {
+  prefills: number;
   connected: boolean;
   market: MarketView;
   account: TraderAccountView;
@@ -51,8 +52,22 @@ export function OrderTicket({
   onConnect,
   onSubmitOrder,
   onOpenCollateral,
+  prefills,
 }: Props) {
   const sizeRef = useRef<HTMLInputElement>(null);
+
+  // A ladder tier filled the size from across the screen: flash the field so the eye lands on it.
+  // Colour only, so it also runs under reduced motion; WAAPI restarts it on every prefill.
+  useEffect(() => {
+    if (!prefills) return;
+    const wrap = sizeRef.current?.parentElement;
+    if (!wrap) return;
+    const flash = getComputedStyle(wrap).getPropertyValue("--accent-surface");
+    wrap.animate(
+      [{ backgroundColor: flash }],
+      { duration: 300, easing: "cubic-bezier(0.23, 1, 0.32, 1)" } // --ease-out
+    );
+  }, [prefills]);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [usdDraft, setUsdDraft] = useState<string | null>(null);
 

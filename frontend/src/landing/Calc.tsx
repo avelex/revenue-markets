@@ -119,14 +119,12 @@ function Flow({ print, registry, width, txLabel }: { print: Print; registry: Pro
   for (let j = 0; j < rows; j++) {
     for (let i = 0; i < cols; i++) {
       const h1 = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453, f1 = h1 - Math.floor(h1);
-      const h2 = Math.sin(i * 39.346 + j * 11.135) * 24634.6345, f2 = h2 - Math.floor(h2);
       const u = across ? 34 + (j / (rows - 1)) * 56 : 10 + (i / (cols - 1)) * (U[0] - 24);
       const c = across ? v0 + 6 + (i / (cols - 1)) * (v1 - v0 - 12) : v0 + 4 + (j / (rows - 1)) * (v1 - v0 - 8);
       const [x, y] = across ? [c, u] : [u, c];
       const progress = across ? j / (rows - 1) : i / (cols - 1);
       dots.push(<circle key={`${i}-${j}`} cx={f(x)} cy={f(y)} r={f(1 + f1 * 1.1)} className="diff-dot" fill={f1 > 0.92 ? OWN : INK}
-        style={vars({ "--dx": `${f((f1 - 0.5) * 8)}px`, "--dy": `${f((f2 - 0.5) * 8)}px`, "--drift": across ? "0px" : `${f(2 + progress * 3)}px`,
-          "--dur": `${(3 + f2 * 1).toFixed(2)}s`, "--delay": `${(-(f1 * 3.5)).toFixed(2)}s`, "--op-lo": "0.12", "--op-hi": f(0.4 + progress * 0.4) })} />);
+        style={vars({ "--op-hi": f(0.4 + progress * 0.4) })} />);
     }
   }
 
@@ -220,6 +218,14 @@ export function Calc({ data, loadRows = rowsOf }: { data: Loaded<Board>; loadRow
   const width = useWidth(flowRef);
   const txLabel = useTxLabel(data.status === "ready" ? data.data[0] : undefined, loadRows);
   const [paused, setPaused] = useState(false);
+  // stop the dashes off-screen: stroke-dashoffset repaints the SVG every frame. A data attribute, so React's className leaves it alone.
+  useEffect(() => {
+    const el = flowRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => { el.dataset.offscreen = e.isIntersecting ? "" : "true"; });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const lost = data.status === "error" && <Fail message={`The daily index of ${DAY} could not be loaded (${data.message}).`} />;
   return (
     <section id="calc">

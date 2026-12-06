@@ -69,6 +69,8 @@ export function TradeWorkspace({
 
   // Polite status announcement
   const [statusMsg, setStatusMsg] = useState("");
+  // counts ladder prefills, so the order ticket can flash its size field on each one
+  const [prefills, setPrefills] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -205,6 +207,7 @@ export function TradeWorkspace({
   };
 
   const handleSelectTier = (tierSide: Side, tierSize: number) => {
+    setPrefills(n => n + 1);
     setSide(tierSide);
     setSizeInput(tierSize.toFixed(2));
     setReduceOnly(false);
@@ -283,6 +286,7 @@ export function TradeWorkspace({
           </div>
 
           <OrderTicket
+            prefills={prefills}
             connected={wallet.connected}
             market={activeMarket}
             account={activeAccount}
