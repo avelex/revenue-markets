@@ -5,7 +5,7 @@ import { useWidth } from "../components/LineChart";
 import { displayName, revenueBySector, rowsOf, sectorsOf, type Board, type Loaded, type Print, type Protocol, type Row } from "../lib/data";
 import { addDays, int, millions, plural, pp, sum } from "../lib/format";
 
-const INK = "var(--ink)", MUTED = "var(--muted)", OWN = "var(--accent)", PAPER = "var(--ground)", OWN_INK = "var(--accent-ink)";
+const INK = "var(--ink)", MUTED = "var(--muted)", OWN = "var(--accent)", PAPER = "var(--surface)", OWN_INK = "var(--accent-ink)";
 const MONO = "var(--mono)";
 
 type TextAttrs = { fill?: string; fontSize?: number; fontWeight?: number; fontFamily?: string; letterSpacing?: string };
@@ -194,7 +194,7 @@ export function Calc({ data, loadRows = rowsOf }: { data: Loaded<Board>; loadRow
   const [paused, setPaused] = useState(false);
   const lost = data.status === "error" && <Fail message={`The daily index of ${DAY} could not be loaded (${data.message}).`} />;
   return (
-    <section id="calc" className="surface">
+    <section id="calc">
       <div className="wrap">
         <div className="section-head">
           <h2>An index is one sector's share of revenue</h2>

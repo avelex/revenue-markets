@@ -124,7 +124,7 @@ function Board({ print, registry }: { print: Print; registry: Protocol[] }) {
 export function Markets({ data }: { data: Loaded<Board> }) {
   const leader = data.status === "ready" ? sectorsOf(data.data[0])[0] : null;
   return (
-    <section id="markets">
+    <section id="markets" className="surface">
       <div className="wrap">
         <div className="section-head">
           <h2 id="leader">{leader ? `${leader[0]} earns the largest share: ${pp(leader[1])} pp` : "Which sector is winning"}</h2>

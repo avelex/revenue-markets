@@ -8,6 +8,7 @@ import { Calc } from "./Calc";
 import { Closing } from "./Closing";
 import { Hero } from "./Hero";
 import { Markets } from "./Markets";
+import { Products } from "./Products";
 import { Verify } from "./Verify";
 
 // Started once per page load and kept, so returning to "/" does not fetch again.
@@ -36,6 +37,7 @@ export default function Landing() {
       <Header menu={menu} setMenu={setMenu} />
       <main inert={menu}>
         <Hero print={print} />
+        <Products data={board} />
         <Calc data={board} />
         <Markets data={board} />
         <Verify data={board} />

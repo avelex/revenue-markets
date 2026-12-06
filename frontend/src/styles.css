@@ -510,12 +510,10 @@ header nav a[aria-current] { color: var(--ink); text-decoration: underline; }
   display: block;
 }
 
-/* Editorial visual metaphor: blurred crowd noise vs razor-sharp signal */
-#hero h1 .line-noise {
-  color: var(--noise-ink);
+/* Two-tone editorial hierarchy: crisp muted kicker leading into ink + Signal Vermilion */
+#hero h1 .line-kicker {
+  color: var(--muted);
   font-weight: 500;
-  text-shadow: 0.04em 0 3px color-mix(in srgb, var(--noise-ink) 38%, transparent),
-               -0.025em 0 2px color-mix(in srgb, var(--noise-ink) 24%, transparent);
 }
 
 #hero h1 .line-signal {
@@ -686,10 +684,114 @@ header nav a[aria-current] { color: var(--ink); text-decoration: underline; }
 }
 
 /* ==========================================================================
-   BLOCK 2: THE NOISE FILTER (Calculation Diagram + Worked Equation Strip)
+   BLOCK 2: PRODUCTS (Three-Instrument Revenue Stack)
+   ========================================================================== */
+#products {
+  min-height: auto;
+  padding: 84px 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+#products .section-head {
+  margin-bottom: 36px;
+}
+
+.products-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.product-card {
+  min-width: 0;
+  background: var(--ground);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  transition: border-color 160ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .product-card:hover {
+    border-color: var(--rule-strong);
+  }
+}
+
+.product-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.product-role {
+  margin: 0 0 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--accent-bright);
+  max-width: none;
+}
+
+.product-card h3 {
+  margin: 0 0 10px;
+  color: var(--ink);
+}
+
+.product-desc {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--muted);
+  max-width: none;
+}
+
+.product-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+
+.product-meta {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--muted);
+  max-width: none;
+}
+
+.product-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+  transition: color 150ms ease, gap 160ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .product-link:hover {
+    color: var(--accent-hover);
+    gap: 10px;
+  }
+}
+
+/* ==========================================================================
+   BLOCK 3: THE NOISE FILTER (Calculation Diagram + Worked Equation Strip)
    ========================================================================== */
 .filter-canvas {
-  background: var(--ground);
+  background: var(--surface);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   padding: 20px 24px 24px;
@@ -760,7 +862,7 @@ header nav a[aria-current] { color: var(--ink); text-decoration: underline; }
 
 .spotlight-chart {
   grid-column: span 6;
-  background: var(--surface);
+  background: var(--ground);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   padding: 20px 24px;
@@ -841,7 +943,7 @@ header nav a[aria-current] { color: var(--ink); text-decoration: underline; }
 
 @media (hover: hover) and (pointer: fine) {
 .sector-cell:hover {
-  background: var(--surface);
+  background: var(--surface-alt);
 }
 }
 
@@ -904,7 +1006,7 @@ header nav a[aria-current] { color: var(--ink); text-decoration: underline; }
 }
 
 .sector-total {
-  background: var(--surface);
+  background: var(--surface-alt);
   border-right: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
   padding: 13px 16px;
@@ -1272,7 +1374,6 @@ footer.closing > .wrap {
 
 @media (prefers-reduced-motion: reduce) {
   .skel { animation: none; opacity: 0.72; }
-  #hero h1 .line-noise { text-shadow: none; }
   .hero-bg img, .diff-dot, .flow-pulse { animation: none; }
   .motion-toggle { display: none; }
   .btn-primary:active,
@@ -1317,6 +1418,10 @@ footer.closing > .wrap {
   }
   .worked { grid-column: 1 / -1; }
   .worked-note { grid-column: 1 / -1; }
+  .products-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
   #boardbody {
     grid-template-columns: 1fr;
     row-gap: 16px;
@@ -1386,7 +1491,8 @@ footer.closing > .wrap {
   .footer-wordmark { display: inline-flex; align-items: center; min-height: 44px; }
   .footer-cols a { display: inline-flex; align-items: center; min-height: 44px; padding: 4px 0; }
   .sector-total a,
-  .tx-foot a { display: inline-flex; align-items: center; min-height: 44px; }
+  .tx-foot a,
+  .product-link { display: inline-flex; align-items: center; min-height: 44px; }
   .hero-copy .actions,
   .cta-copy .btn-labels {
   display: inline-grid;
@@ -1404,6 +1510,10 @@ footer.closing > .wrap {
 
 .actions { width: 100%; }
   .actions .btn-primary { width: 100%; }
+
+  #products { padding: 64px 0; }
+  #products .section-head { margin-bottom: 24px; }
+  .product-card { padding: 20px; gap: 18px; }
 
   /* Phone section heights: grow cleanly on narrow phones so nothing collides */
   #calc { height: auto; min-height: 100svh; }

@@ -27,7 +27,7 @@ function Tape({ print }: { print: Print }) {
         <div className="value">
           {heroSector ? <><SectorIcon sector={heroSector} />{`${heroSector} ${pp(heroValue)}`}</> : "No sector index"}
         </div>
-        <span className="tape-origin"><SolanaLogo /><span>sector perps</span></span>
+        <span className="tape-origin"><SolanaLogo /><span>revenue markets</span></span>
         <span className="day">{`Data day ${print.data_day}`}</span>
       </div>
       {sectors.length > 0 ? (
@@ -61,10 +61,10 @@ export function Hero({ print }: { print: Loaded<Print> }) {
         <div className="hero-main hero-text">
           <div className="hero-copy">
             <h1>
-              <span className="line-noise">Social media is noise.</span>{" "}
-              <span className="line-signal">Revenue is the <em>signal.</em></span>
+              <span className="line-kicker">Unlock new markets.</span>{" "}
+              <span className="line-signal">Solana sector <em>revenue.</em></span>
             </h1>
-            <p className="lead">Access 10+ sector revenue markets with zero trading fees and on-chain settlement.</p>
+            <p className="lead">Turn protocol cash flows into tradable instruments — daily sector indexes, perpetual markets, and an on-chain revenue oracle.</p>
             <div className="actions">
               <Link className="btn-primary" to="/trade">Start Trading</Link>
             </div>
@@ -76,7 +76,7 @@ export function Hero({ print }: { print: Loaded<Print> }) {
             <>
               <div className="tape-head">
                 <div className="value"><span className="skel skel-inline" style={{ width: 96, height: 16 }} /></div>
-                <span className="tape-origin"><SolanaLogo /><span>sector perps</span></span>
+                <span className="tape-origin"><SolanaLogo /><span>revenue markets</span></span>
                 <span className="day">{`Data day ${DAY}`}</span>
               </div>
               <ul className="tape" aria-hidden="true">

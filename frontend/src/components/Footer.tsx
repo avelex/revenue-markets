@@ -12,12 +12,13 @@ export function Footer({ inert, children }: { inert?: boolean; children?: ReactN
           <div className="footer-inner">
             <div className="footer-about">
               <a className="footer-wordmark" href="#hero" aria-label="REM"><Wordmark /></a>
-              <p>Sector revenue perps on Solana. An index of protocol revenue by sector that you can go long or short.</p>
+              <p>Sector revenue markets on Solana. Daily revenue indexes, perpetual contracts, and an open on-chain oracle.</p>
             </div>
             <nav className="footer-cols" aria-label="Footer">
               <div>
                 <p>Page</p>
                 <ul>
+                  <li><a href="#products">Products</a></li>
                   <li><a href="#markets">Markets</a></li>
                   <li><a href="#verify">Verify</a></li>
                   <li><Link to="/trade">Start Trading</Link></li>

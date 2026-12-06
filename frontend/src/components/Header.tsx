@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { Wordmark } from "./Wordmark";
 
 const REPO = "https://github.com/avelex/revenue-markets";
-const SECTIONS = ["markets", "verify"];
+const SECTIONS = ["products", "markets", "verify"];
 
 type Props = { menu: boolean; setMenu: (open: boolean) => void };
 
@@ -60,6 +60,7 @@ export function Header({ menu, setMenu }: Props) {
         </div>
       </header>
       <nav className="mobile-drawer" id="mobile-menu" aria-label="Mobile menu" hidden={!menu}>
+        <a href="#products" onClick={close}>Products</a>
         <a href="#markets" onClick={close}>Markets</a>
         <a href="#verify" onClick={close}>Verify</a>
         <a href={REPO} onClick={close}>GitHub</a>
