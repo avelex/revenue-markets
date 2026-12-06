@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<!--
+  Source of assets/readme-banner.webp (README header). Uses the site's tokens and fonts.
+  Render from the repository root (needs Chrome and cwebp):
+
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --hide-scrollbars \
+    --window-size=1200,440 --force-device-scale-factor=2 --virtual-time-budget=5000 \
+    --screenshot="$PWD/banner.png" "file://$PWD/assets/banner.html"
+  cwebp -lossless -z 9 banner.png -o assets/readme-banner.webp && rm banner.png
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>REM banner</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400..700&family=JetBrains+Mono:wght@400..600&display=block">
+<style>
+  :root {
+    --ground: #0c0a08;
+    --surface: #181512;
+    --ink: #f3efe8;
+    --muted: #b0a99f;
+    --rule: #2b2620;
+    --accent: #c9a45a;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1200px; height: 440px; overflow: hidden; }
+  body {
+    background:
+      radial-gradient(640px 360px at 18% 40%, rgba(201, 164, 90, 0.10), transparent 70%),
+      var(--ground);
+    color: var(--ink);
+    font-family: "Onest", system-ui, sans-serif;
+    display: grid;
+    place-items: center;
+  }
+  .card {
+    width: 1080px;
+    display: grid;
+    grid-template-columns: 132px 1fr;
+    gap: 56px;
+    align-items: center;
+    padding: 56px 64px;
+    border: 1px solid var(--rule);
+    border-radius: 2px;
+    background: rgba(24, 21, 18, 0.72);
+  }
+  .mark { width: 132px; height: 132px; display: block; }
+  h1 {
+    font-size: 60px;
+    font-weight: 500;
+    line-height: 1.03;
+    letter-spacing: -0.042em;
+  }
+  h1 span { color: var(--accent); }
+  .chips { display: flex; gap: 12px; margin-top: 32px; }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 14px;
+    border: 1px solid var(--rule);
+    border-radius: 2px;
+    background: var(--ground);
+    color: var(--muted);
+    font: 500 15px/1 "JetBrains Mono", ui-monospace, monospace;
+  }
+  .chip img { height: 13px; display: block; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <img class="mark" src="../frontend/public/assets/logo.svg" alt="">
+    <div>
+      <h1>Solana revenue,<br><span>unlocked for trading</span></h1>
+      <div class="chips">
+        <span class="chip">11 sectors</span>
+        <span class="chip">Verifiable revenue records</span>
+        <span class="chip">Built on <img src="../frontend/public/assets/solana-logo.svg" alt="Solana"></span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
