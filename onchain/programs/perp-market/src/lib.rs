@@ -4,6 +4,8 @@ use oracle_print::OracleConfig;
 
 pub mod engine;
 pub mod state;
+#[cfg(test)]
+mod tests;
 pub mod venue;
 
 use engine::*;
@@ -62,11 +64,13 @@ pub mod perp_market {
     }
 
     pub fn update_market_params(ctx: Context<AdminMarket>, params: RiskParams) -> Result<()> {
-        params.validate()?;
         let a = ctx.accounts;
-        a.market.sync(&a.oracle, Clock::get()?.unix_timestamp);
-        a.market.params = params;
-        Ok(())
+        a.market.set_params(
+            &mut a.venue,
+            &a.oracle,
+            Clock::get()?.unix_timestamp,
+            params,
+        )
     }
 
     pub fn set_paused(ctx: Context<AdminMarket>, paused: bool) -> Result<()> {
@@ -77,6 +81,7 @@ pub mod perp_market {
     pub fn fund_insurance(ctx: Context<FundInsurance>, amount: u64) -> Result<()> {
         require!(amount > 0, PerpError::InvalidParams);
         let a = ctx.accounts;
+        a.market.collect(amount);
         token::transfer(
             CpiContext::new(
                 a.token_program.key(),
@@ -87,17 +92,22 @@ pub mod perp_market {
                 },
             ),
             amount,
-        )?;
-        a.market.insurance_balance += amount;
-        a.market.close_only = false;
-        Ok(())
+        )
     }
 
     pub fn deposit_collateral(ctx: Context<Collateral>, amount: u64) -> Result<()> {
-        let now = Clock::get()?.unix_timestamp;
         let a = ctx.accounts;
-        a.market.sync(&a.oracle, now);
-        a.market.settle(&mut a.trader);
+        if a.trader.owner == Pubkey::default() {
+            a.trader.owner = a.owner.key();
+            a.trader.market = a.market.key();
+            a.trader.bump = ctx.bumps.trader;
+        }
+        a.market.deposit(
+            &a.oracle,
+            Clock::get()?.unix_timestamp,
+            &mut a.trader,
+            amount,
+        );
         token::transfer(
             CpiContext::new(
                 a.token_program.key(),
@@ -108,40 +118,19 @@ pub mod perp_market {
                 },
             ),
             amount,
-        )?;
-        if a.trader.owner == Pubkey::default() {
-            a.trader.owner = a.owner.key();
-            a.trader.market = a.market.key();
-            a.trader.bump = ctx.bumps.trader;
-        }
-        a.trader.collateral_usdc += amount;
-        emit!(CollateralChanged {
-            market_id: a.market.market_id,
-            trader: a.owner.key(),
-            is_deposit: true,
-            amount,
-            new_collateral: a.trader.collateral_usdc,
-            ts: now,
-        });
-        Ok(())
+        )
     }
 
     pub fn withdraw_collateral(ctx: Context<Collateral>, amount: u64) -> Result<()> {
-        let now = Clock::get()?.unix_timestamp;
         let a = ctx.accounts;
-        a.market.sync(&a.oracle, now);
-        a.market.settle(&mut a.trader);
-        require!(a.market.fresh(&a.oracle, now), PerpError::StaleOraclePrint);
-        let free = free_with_quote(
-            &a.trader,
+        let paid = a.market.withdraw(
             &a.venue,
-            a.market.index(&a.oracle),
-            a.oracle.latest_day,
-            a.market.params.max_leverage,
-        );
-        require!(amount as i128 <= free, PerpError::WithdrawalLimitExceeded);
-
-        let paid = amount.min(a.vault.amount);
+            &a.oracle,
+            Clock::get()?.unix_timestamp,
+            &mut a.trader,
+            amount,
+            a.vault.amount,
+        )?;
         let market_id = a.market.market_id.to_le_bytes();
         token::transfer(
             CpiContext::new_with_signer(
@@ -154,17 +143,7 @@ pub mod perp_market {
                 &[&[b"market", market_id.as_ref(), &[a.market.bump]]],
             ),
             paid,
-        )?;
-        a.trader.collateral_usdc -= paid;
-        emit!(CollateralChanged {
-            market_id: a.market.market_id,
-            trader: a.owner.key(),
-            is_deposit: false,
-            amount: paid,
-            new_collateral: a.trader.collateral_usdc,
-            ts: now,
-        });
-        Ok(())
+        )
     }
 
     pub fn post_quote(
@@ -174,56 +153,26 @@ pub mod perp_market {
         ask_price: u64,
         ask_size: u64,
     ) -> Result<()> {
-        let now = Clock::get()?.unix_timestamp;
         let a = ctx.accounts;
-        a.market.sync(&a.oracle, now);
-        a.market.settle(&mut a.trader);
-        let (index, day) = (a.market.index(&a.oracle), a.oracle.latest_day);
-        let params = a.market.params;
-
-        require!(bid_size > 0 || ask_size > 0, PerpError::InvalidQuote);
-        require!(
-            bid_size == 0 || ask_size == 0 || bid_price < ask_price,
-            PerpError::InvalidQuote
-        );
-        for (price, size) in [(bid_price, bid_size), (ask_price, ask_size)] {
-            if size == 0 {
-                continue;
-            }
-            require!(size >= params.quote_floor(), PerpError::InvalidQuote);
-            require!(a.market.in_band(price, index), PerpError::PriceBandExceeded);
-        }
-        a.venue.post(Quote {
-            owner: a.owner.key(),
-            bid_price,
-            bid_size,
-            ask_price,
-            ask_size,
-            day,
-            seq: 0,
-        })?;
-        require!(
-            free_with_quote(&a.trader, &a.venue, index, day, params.max_leverage) >= 0,
-            PerpError::InsufficientCollateral
-        );
-        a.market.refresh_mark(&a.venue, day);
-        Ok(())
+        a.market.post_quote(
+            &mut a.venue,
+            &a.oracle,
+            Clock::get()?.unix_timestamp,
+            &mut a.trader,
+            (bid_price, bid_size),
+            (ask_price, ask_size),
+        )
     }
 
     pub fn cancel_quote(ctx: Context<CancelQuote>) -> Result<()> {
-        let now = Clock::get()?.unix_timestamp;
         let a = ctx.accounts;
-        a.market.sync(&a.oracle, now);
-        a.market.settle(&mut a.trader);
-        let (index, day) = (a.market.index(&a.oracle), a.oracle.latest_day);
-        let owner = a.trader.owner;
-        let removable = a.signer.key() == owner
-            || a.venue.quote_of(&owner, day).is_none()
-            || free_with_quote(&a.trader, &a.venue, index, day, a.market.params.max_leverage) < 0;
-        require!(removable, PerpError::QuoteStillBacked);
-        require!(a.venue.remove(&owner), PerpError::QuoteNotFound);
-        a.market.refresh_mark(&a.venue, day);
-        Ok(())
+        a.market.cancel_quote(
+            &mut a.venue,
+            &a.oracle,
+            Clock::get()?.unix_timestamp,
+            &mut a.trader,
+            &a.signer.key(),
+        )
     }
 
     pub fn place_order(
@@ -233,167 +182,40 @@ pub mod perp_market {
         limit_price: u64,
         reduce_only: bool,
     ) -> Result<()> {
-        let now = Clock::get()?.unix_timestamp;
         let a = ctx.accounts;
-        a.market.sync(&a.oracle, now);
-        a.market.settle(&mut a.trader);
-        a.market.settle(&mut a.maker);
-        let (index, day) = (a.market.index(&a.oracle), a.oracle.latest_day);
-        let params = a.market.params;
-        let fresh = a.market.fresh(&a.oracle, now);
-
-        let fill = compute_order(
-            &a.market,
-            &a.venue,
-            index,
-            day,
-            fresh,
-            &a.trader,
+        a.market.place_order(
+            &mut a.venue,
+            &a.oracle,
+            Clock::get()?.unix_timestamp,
+            &mut a.trader,
+            &mut a.maker,
             side,
             size,
             limit_price,
             reduce_only,
         )?;
-        require_keys_eq!(a.maker.owner, fill.maker, PerpError::WrongMaker);
-
-        let delta = signed(side, size);
-        let taker_old = Position::of(&a.trader);
-        let maker_old = Position::of(&a.maker);
-        let (maker_position, maker_pnl) = maker_old.fill(-delta, fill.price);
-        let maker_collateral = a.maker.collateral_usdc as i128 + maker_pnl;
-        require!(maker_collateral >= 0, PerpError::InsufficientCollateral);
-        require!(
-            !maker_position.grows_from(maker_old)
-                || free_collateral(maker_collateral, maker_position, index, params.max_leverage)
-                    >= 0,
-            PerpError::InsufficientCollateral
-        );
-
-        fill.position.store(&mut a.trader, now);
-        a.trader.collateral_usdc = fill.collateral;
-        maker_position.store(&mut a.maker, now);
-        a.maker.collateral_usdc = narrow(maker_collateral);
-        a.market.insurance_balance += fill.fee;
-        a.venue
-            .consume(fill.slot, side, size, params.quote_floor());
-        drop_unbacked_quote(&mut a.venue, &a.trader, index, day, params.max_leverage);
-        drop_unbacked_quote(&mut a.venue, &a.maker, index, day, params.max_leverage);
-        a.market.apply_open_interest(
-            fill.position.long_size() + maker_position.long_size()
-                - taker_old.long_size()
-                - maker_old.long_size(),
-            index,
-        )?;
-        a.market.refresh_mark(&a.venue, day);
-
-        emit!(TradeFilled {
-            market_id: a.market.market_id,
-            trader: a.owner.key(),
-            side,
-            action: fill.action,
-            size,
-            fill_price: fill.price,
-            post_mark_price: a.market.mark_price,
-            notional: fill.notional,
-            fee: fill.fee,
-            realized_pnl: fill.realized_pnl as i64,
-            ts: now,
-        });
-        emit!(TradeFilled {
-            market_id: a.market.market_id,
-            trader: fill.maker,
-            side: match side {
-                OrderSide::Buy => OrderSide::Sell,
-                OrderSide::Sell => OrderSide::Buy,
-            },
-            action: maker_old.action(-delta).unwrap_or_default(),
-            size,
-            fill_price: fill.price,
-            post_mark_price: a.market.mark_price,
-            notional: fill.notional,
-            fee: 0,
-            realized_pnl: maker_pnl as i64,
-            ts: now,
-        });
         Ok(())
     }
 
     pub fn settle_funding(ctx: Context<SettleFunding>) -> Result<()> {
-        let now = Clock::get()?.unix_timestamp;
-        require!(
-            ctx.accounts.market.sync(&ctx.accounts.oracle, now),
-            PerpError::FundingAlreadySettled
-        );
+        let settled = ctx
+            .accounts
+            .market
+            .roll(&ctx.accounts.oracle, Clock::get()?.unix_timestamp)
+            .ok_or(PerpError::FundingAlreadySettled)?;
+        emit!(settled);
         Ok(())
     }
 
     pub fn liquidate(ctx: Context<Liquidate>) -> Result<()> {
-        let now = Clock::get()?.unix_timestamp;
         let a = ctx.accounts;
-        a.market.sync(&a.oracle, now);
-        a.market.settle(&mut a.trader);
-        a.market.settle(&mut a.target);
-        require_keys_neq!(
-            a.target.owner,
-            a.liquidator.key(),
-            PerpError::NotLiquidatable
-        );
-        let (index, day) = (a.market.index(&a.oracle), a.oracle.latest_day);
-        let params = a.market.params;
-
-        let target = Position::of(&a.target);
-        let target_notional = target.notional(index);
-        let equity = a.target.collateral_usdc as i128 + target.pnl(index);
-        require!(
-            target.size != 0 && equity < target_notional * params.maint_margin_bps as i128 / BPS,
-            PerpError::NotLiquidatable
-        );
-        let reward = (target_notional * LIQUIDATION_REWARD_BPS / BPS).min(equity.max(0));
-        let shortfall = narrow((-equity).max(0));
-
-        let liquidator_old = Position::of(&a.trader);
-        let (liquidator_position, liquidator_pnl) = liquidator_old.fill(target.size, index);
-        let liquidator_collateral = a.trader.collateral_usdc as i128 + liquidator_pnl + reward;
-        require!(
-            liquidator_collateral >= 0
-                && free_collateral(
-                    liquidator_collateral,
-                    liquidator_position,
-                    index,
-                    params.max_leverage
-                ) >= 0,
-            PerpError::InsufficientCollateral
-        );
-
-        a.market.insurance_balance += narrow(equity.max(0) - reward);
-        let close_only_triggered = a.market.absorb(shortfall);
-        let liquidated_side = a.target.side;
-        Position::default().store(&mut a.target, now);
-        a.target.collateral_usdc = 0;
-        liquidator_position.store(&mut a.trader, now);
-        a.trader.collateral_usdc = narrow(liquidator_collateral);
-        a.venue.remove(&a.target.owner);
-        drop_unbacked_quote(&mut a.venue, &a.trader, index, day, params.max_leverage);
-        a.market.apply_open_interest(
-            liquidator_position.long_size() - liquidator_old.long_size() - target.long_size(),
-            index,
-        )?;
-        a.market.refresh_mark(&a.venue, day);
-
-        emit!(PositionLiquidated {
-            market_id: a.market.market_id,
-            trader: a.target.owner,
-            liquidator: a.liquidator.key(),
-            side: liquidated_side,
-            size: narrow(target.size.abs()),
-            index_price: index,
-            exit_price: index,
-            reward: narrow(reward),
-            shortfall,
-            close_only_triggered,
-            ts: now,
-        });
-        Ok(())
+        a.market.liquidate(
+            &mut a.venue,
+            &a.oracle,
+            Clock::get()?.unix_timestamp,
+            &mut a.trader,
+            &mut a.target,
+        )
     }
 
     pub fn quote_order(
@@ -406,28 +228,47 @@ pub mod perp_market {
         let now = Clock::get()?.unix_timestamp;
         let a = ctx.accounts;
         let mut market = (**a.market).clone();
-        market.roll(&a.oracle, now);
+        let mut venue = (**a.venue).clone();
         let mut trader = a
             .trader
             .as_ref()
             .map(|trader| (**trader).clone())
             .unwrap_or_default();
-        market.settle(&mut trader);
-        let (index, day) = (market.index(&a.oracle), a.oracle.latest_day);
-        let fresh = market.fresh(&a.oracle, now);
+        let mark = market.mark_price;
 
-        let fill = match compute_order(
-            &market,
-            &a.venue,
-            index,
-            day,
-            fresh,
-            &trader,
-            side,
-            size,
-            limit_price,
-            reduce_only,
-        ) {
+        let filled = match a.maker.as_ref() {
+            Some(maker) => market.place_order(
+                &mut venue,
+                &a.oracle,
+                now,
+                &mut trader,
+                &mut (**maker).clone(),
+                side,
+                size,
+                limit_price,
+                reduce_only,
+            ),
+            None => {
+                market.roll(&a.oracle, now);
+                let print = market.print(&a.oracle, now);
+                market.settle(&mut trader);
+                compute_order(
+                    &market,
+                    &venue,
+                    print,
+                    &trader,
+                    side,
+                    size,
+                    limit_price,
+                    reduce_only,
+                )
+                .inspect(|fill| {
+                    venue.consume(fill.slot, side, size, market.params.quote_floor());
+                    market.refresh_mark(&venue, print.day);
+                })
+            }
+        };
+        let fill = match filled {
             Ok(fill) => fill,
             Err(error) => {
                 return Ok(OrderQuote {
@@ -439,16 +280,14 @@ pub mod perp_market {
                 })
             }
         };
-        let mut venue = (**a.venue).clone();
-        venue.consume(fill.slot, side, size, market.params.quote_floor());
         Ok(OrderQuote {
             valid: true,
             error_code: 0,
             action: fill.action,
             maker: fill.maker,
             fill_price: fill.price,
-            post_mark_price: venue.mid(day).unwrap_or(market.mark_price),
-            impact_bps: impact_bps(fill.price, market.mark_price),
+            post_mark_price: market.mark_price,
+            impact_bps: impact_bps(fill.price, mark),
             notional: fill.notional,
             fee: fill.fee,
             required_margin: narrow(fill.position.initial_margin(market.params.max_leverage)),
@@ -469,25 +308,25 @@ pub mod perp_market {
         let a = ctx.accounts;
         let mut market = (**a.market).clone();
         market.roll(&a.oracle, now);
-        let (index, day) = (market.index(&a.oracle), a.oracle.latest_day);
+        let print = market.print(&a.oracle, now);
 
         let level = |side: OrderSide, size: u64| -> Option<DepthLevel> {
-            let slot = a.venue.best(side, size, day, &Pubkey::default())?;
+            let slot = a.venue.best(side, size, print.day, &Pubkey::default())?;
             let (price, _) = a.venue.quotes[slot].hit_by(side);
             let mut after = (**a.venue).clone();
             after.consume(slot, side, size, market.params.quote_floor());
             Some(DepthLevel {
                 size,
                 fill_price: price,
-                post_price: after.mid(day).unwrap_or(market.mark_price),
+                post_price: after.mid(print.day).unwrap_or(market.mark_price),
                 notional: notional(size, price),
                 impact_bps: impact_bps(price, market.mark_price),
-                outside_band: !market.in_band(price, index),
+                outside_band: !market.in_band(price, print.index),
             })
         };
         Ok(DepthSnapshot {
             mark_price: market.mark_price,
-            index_price: index,
+            index_price: print.index,
             asks: sizes
                 .iter()
                 .filter_map(|size| level(OrderSide::Buy, *size))
@@ -497,18 +336,6 @@ pub mod perp_market {
                 .filter_map(|size| level(OrderSide::Sell, *size))
                 .collect(),
         })
-    }
-}
-
-fn drop_unbacked_quote(
-    venue: &mut VenueState,
-    trader: &TraderAccount,
-    index: u64,
-    day: u32,
-    max_leverage: u8,
-) {
-    if free_with_quote(trader, venue, index, day, max_leverage) < 0 {
-        venue.remove(&trader.owner);
     }
 }
 
@@ -524,7 +351,16 @@ pub struct InitProtocol<'info> {
         bump
     )]
     pub config: Account<'info, ProtocolConfig>,
+    #[account(constraint = usdc_mint.decimals == 6 @ PerpError::InvalidParams)]
     pub usdc_mint: Account<'info, Mint>,
+    #[account(
+        constraint = program.programdata_address()? == Some(program_data.key()) @ PerpError::Unauthorized
+    )]
+    pub program: Program<'info, crate::program::PerpMarket>,
+    #[account(
+        constraint = program_data.upgrade_authority_address == Some(admin.key()) @ PerpError::Unauthorized
+    )]
+    pub program_data: Account<'info, ProgramData>,
     pub system_program: Program<'info, System>,
 }
 
@@ -585,6 +421,8 @@ pub struct AdminMarket<'info> {
     pub market: Box<Account<'info, Market>>,
     #[account(seeds = [b"oracle_config"], bump = oracle.bump, seeds::program = oracle_print::ID)]
     pub oracle: Box<Account<'info, OracleConfig>>,
+    #[account(mut, seeds = [b"venue", market.key().as_ref()], bump = venue.bump)]
+    pub venue: Box<Account<'info, VenueState>>,
 }
 
 #[derive(Accounts)]
@@ -741,4 +579,6 @@ pub struct View<'info> {
     pub venue: Box<Account<'info, VenueState>>,
     #[account(constraint = trader.market == market.key())]
     pub trader: Option<Account<'info, TraderAccount>>,
+    #[account(constraint = maker.market == market.key())]
+    pub maker: Option<Account<'info, TraderAccount>>,
 }

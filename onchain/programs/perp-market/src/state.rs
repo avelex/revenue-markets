@@ -12,7 +12,7 @@ pub struct ProtocolConfig {
     pub bump: u8,
 }
 
-#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, InitSpace)]
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, InitSpace)]
 pub struct RiskParams {
     pub max_leverage: u8,
     pub maint_margin_bps: u16,
@@ -26,7 +26,7 @@ pub struct RiskParams {
 }
 
 #[account]
-#[derive(InitSpace)]
+#[derive(InitSpace, Default)]
 pub struct Market {
     pub market_id: u16,
     pub sector_count: u8,
@@ -37,6 +37,7 @@ pub struct Market {
     pub open_interest: u64,
     pub usdc_vault: Pubkey,
     pub insurance_balance: u64,
+    pub deficit: u64,
     pub venue_state: Pubkey,
     pub mark_price: u64,
     pub mark_live: bool,
@@ -46,9 +47,12 @@ pub struct Market {
     pub last_funding_day: u32,
     pub cum_funding: i128,
     pub bump: u8,
+    pub reserved: [u64; 8],
 }
 
-#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, Default, InitSpace)]
+#[derive(
+    AnchorSerialize, AnchorDeserialize, Clone, Copy, Debug, PartialEq, Eq, Default, InitSpace,
+)]
 pub enum Side {
     #[default]
     Flat,
@@ -83,6 +87,7 @@ pub struct TraderAccount {
     pub last_cum_funding: i128,
     pub opened_at: i64,
     pub bump: u8,
+    pub reserved: [u64; 8],
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, InitSpace)]
@@ -97,7 +102,7 @@ pub struct Quote {
 }
 
 #[account]
-#[derive(InitSpace)]
+#[derive(InitSpace, Default)]
 pub struct VenueState {
     pub market: Pubkey,
     pub next_seq: u64,
