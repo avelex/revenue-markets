@@ -3,11 +3,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { createKeyPairSignerFromBytes, createSolanaRpc, generateKeyPairSigner, type KeyPairSigner } from "@solana/kit";
 import { describe, test } from "vitest";
-import { bootstrap, keypairBytes, postQuotes, transferSol, type IndexFile } from "./bootstrap";
+import { bootstrap, handMintToFaucet, keypairBytes, postQuotes, transferSol, type IndexFile } from "./bootstrap";
 
 // Devnet seed, run once by the owner after the deploy (design decision 9). Spends devnet SOL of the deployer.
 //   REM_SEED=devnet pnpm --dir frontend exec vitest run src/trade/chain/seed.test.ts   full bootstrap
 //   REM_SEED=quotes pnpm --dir frontend exec vitest run src/trade/chain/seed.test.ts   re-post the maker quotes
+//   REM_SEED=faucet pnpm --dir frontend exec vitest run src/trade/chain/seed.test.ts   mint the reserve and hand the mint to test-faucet; cannot be undone
 // Keys of the publisher, the mint and the makers go to onchain/.keys/ (git-ignored) before they are used.
 
 const RPC = process.env.REM_RPC ?? "https://api.devnet.solana.com";
@@ -34,6 +35,10 @@ describe.skipIf(!process.env.REM_SEED)("devnet seed", () => {
     mkdirSync(KEYS, { recursive: true });
     const admin = await createKeyPairSignerFromBytes(keypairBytes(readFileSync(DEPLOYER, "utf8")));
     const [publisher, mint, makerA, makerB] = await Promise.all(NAMES.map(key));
+    if (process.env.REM_SEED === "faucet") {
+      await handMintToFaucet(rpc, admin, mint.address);
+      return;
+    }
     if (process.env.REM_SEED === "quotes") {
       await postQuotes(rpc, [makerA, makerB], index);
       return;

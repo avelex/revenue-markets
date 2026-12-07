@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { explorerTx } from "../config";
 import { usd } from "../lib/format";
+import { TEST_USDC_CAP, type TradeActionResult } from "./contract";
 import type { SectorId } from "./types";
 
 type Mode = "deposit" | "withdraw";
@@ -9,6 +11,8 @@ type Props = {
   /** The last refresh failed: transfers wait until one succeeds. */
   blocked?: boolean;
   onSimulation?: () => void;
+  /** Tops the wallet up from the faucet; absent where the client has no faucet (Simulation). */
+  onClaim?: () => Promise<TradeActionResult>;
   open: boolean;
   initialMode: Mode;
   marketId: SectorId;
@@ -23,6 +27,7 @@ export function CollateralDialog({
   devnet = false,
   blocked = false,
   onSimulation,
+  onClaim,
   open,
   initialMode,
   marketId,
@@ -38,11 +43,14 @@ export function CollateralDialog({
   const [raw, setRaw] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [claiming, setClaiming] = useState(false);
+  const [claim, setClaim] = useState<TradeActionResult | null>(null);
 
   useEffect(() => {
     setMode(initialMode);
     setRaw("");
     setError(null);
+    setClaim(null);
   }, [initialMode, open, marketId]);
 
   useEffect(() => {
@@ -58,8 +66,16 @@ export function CollateralDialog({
 
   const maxAmount = mode === "deposit" ? walletUsdc : withdrawable;
   const usdcLabel = devnet ? "Test USDC" : "Simulated USDC";
-  // Devnet test USDC is not handed out here: without it a deposit cannot happen.
+  // Without test USDC a deposit cannot happen; the faucet tops the wallet up to the cap.
   const noTestUsdc = devnet && mode === "deposit" && walletUsdc <= 0;
+  const canClaim = !!onClaim && mode === "deposit" && walletUsdc < TEST_USDC_CAP;
+
+  const handleClaim = async () => {
+    if (claiming || !onClaim) return;
+    setClaiming(true);
+    setClaim(null);
+    setClaim(await onClaim().finally(() => setClaiming(false)));
+  };
 
   const setPct = (pct: number) => {
     const val = Math.floor(maxAmount * pct * 100) / 100;
@@ -168,13 +184,39 @@ export function CollateralDialog({
               : `Max withdrawable: ${usd(withdrawable)} (excludes unrealized profit)`}
           </p>
           <div className="tr-error-slot" aria-live="polite">
-            {noTestUsdc && (
-              <p className="tr-field-hint">
-                Trading on devnet needs test USDC in this wallet, and this page does not hand it out.{" "}
-                {onSimulation && (
+            {(noTestUsdc || canClaim) && (
+              <p className="tr-field-hint tr-faucet">
+                <span>
+                  {noTestUsdc
+                    ? "Trading on devnet needs test USDC in this wallet."
+                    : `The faucet tops this wallet up to ${usd(TEST_USDC_CAP)} test USDC.`}
+                </span>
+                {canClaim && (
+                  <button type="button" className="tr-mini-btn" disabled={claiming || blocked} aria-busy={claiming || undefined} onClick={handleClaim}>
+                    {claiming ? "Signing and confirming…" : "Get test USDC"}
+                  </button>
+                )}
+                {noTestUsdc && onSimulation && (
                   <button type="button" className="tr-link-btn" onClick={onSimulation}>
                     Use Simulation instead
                   </button>
+                )}
+              </p>
+            )}
+            {claim?.ok && (
+              <p className="tr-field-hint">
+                Test USDC received.{" "}
+                {claim.signature && <a href={explorerTx(claim.signature)} target="_blank" rel="noreferrer">View transaction</a>}
+              </p>
+            )}
+            {claim && !claim.ok && (
+              <p className="tr-field-error fail" role="alert">
+                {claim.error ?? "Test USDC could not be claimed."}{" "}
+                {claim.errorCode === "InsufficientSol" && (
+                  <a href="https://faucet.solana.com/" target="_blank" rel="noreferrer">Get devnet SOL</a>
+                )}
+                {claim.errorCode !== "InsufficientSol" && claim.signature && (
+                  <a href={explorerTx(claim.signature)} target="_blank" rel="noreferrer">View transaction</a>
                 )}
               </p>
             )}

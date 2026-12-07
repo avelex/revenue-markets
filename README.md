@@ -30,7 +30,7 @@ The short description of the idea is in the [one-pager](One-Pager.md). This file
 | Registry | 59 protocols in 11 sectors, each with a revenue rule published as a public Dune query |
 | Revenue records | 20 days, 2026-11-17 to 2026-12-06: 1,180 records, none missing |
 | Daily index | Data day 2026-12-03, Merkle root `1ccc5e8d…8cce`; four data days are on-chain (2026-11-30 to 2026-12-03) |
-| Programs | `oracle-print` and `perp-market` deployed on Solana devnet on 2026-12-07 |
+| Programs | `oracle-print` and `perp-market` deployed on Solana devnet on 2026-12-07; `test-faucet` hands out test USDC there |
 | Markets | 7 of the 11 sectors have a perpetual market on devnet |
 | Web application | Landing page at `/`, trading page at `/trade` (Devnet or Simulation mode), published at https://rem-kohl.vercel.app/ |
 | Daily run | `indexer/daily.py`, started every day at 02:00 UTC by GitHub Actions |
@@ -88,6 +88,7 @@ flowchart LR
 | Index builder | `indexer/index.py`, `indexer/merkle.py` | Computes the sector indexes, the Merkle root and the weekly-move statistic |
 | `oracle-print` | `onchain/programs/oracle-print` | Stores one immutable print per data day: index values and Merkle root |
 | `perp-market` | `onchain/programs/perp-market` | Collateral, maker quotes, orders, funding and liquidation against the print |
+| `test-faucet` | `onchain/programs/test-faucet` | Devnet only: one instruction, `claim`, tops a wallet up to 10,000 test USDC. No admin, no state; it takes no part in trading |
 | Web application | `frontend/` | Shows the index and its records, and trades through the wallet |
 | Daily run | `indexer/daily.py`, `.github/workflows/daily.yml` | Takes each due data day through records, index, print, pointer and keeper, in that order |
 
@@ -242,11 +243,14 @@ Read from chain on 2026-12-07. Addresses and signatures in this section and the 
 |---|---|
 | `oracle_print` program | [`9AKbeNmqgMnF1PM89yfcEt95hWMJAHdBwgwxLbDzxjRz`](https://explorer.solana.com/address/9AKbeNmqgMnF1PM89yfcEt95hWMJAHdBwgwxLbDzxjRz?cluster=devnet) |
 | `perp_market` program | [`9DumtdBLgjLDLw4gketonwjqYzPLJkkzPz3M2KtAULgh`](https://explorer.solana.com/address/9DumtdBLgjLDLw4gketonwjqYzPLJkkzPz3M2KtAULgh?cluster=devnet) |
+| `test_faucet` program | [`9z7s3U7DBnSswMFfmb9KZbSHQDniu5GteFcYJpygJrUP`](https://explorer.solana.com/address/9z7s3U7DBnSswMFfmb9KZbSHQDniu5GteFcYJpygJrUP?cluster=devnet) |
 | `oracle_print` program data | [`D1bsXKkyKnAcr8XB2uKKuUiYPtTEZ9ncnDkqTv64Fdiy`](https://explorer.solana.com/address/D1bsXKkyKnAcr8XB2uKKuUiYPtTEZ9ncnDkqTv64Fdiy?cluster=devnet) |
 | `perp_market` program data | [`HqBmyK1CY2StoFai64tCov4ra3jKBnjzxtPU5wnVUP8p`](https://explorer.solana.com/address/HqBmyK1CY2StoFai64tCov4ra3jKBnjzxtPU5wnVUP8p?cluster=devnet) |
-| Deployer, upgrade authority of both programs, oracle admin, market admin | [`CtxvsRZQQVbESUCFbNu6uATrqexH7DqfKLF1RvVo3dbx`](https://explorer.solana.com/address/CtxvsRZQQVbESUCFbNu6uATrqexH7DqfKLF1RvVo3dbx?cluster=devnet) |
+| `test_faucet` program data | [`GvKiFM25sVV8tAN8FiSiX6sRNjSooACG6nbgw1aK7kDx`](https://explorer.solana.com/address/GvKiFM25sVV8tAN8FiSiX6sRNjSooACG6nbgw1aK7kDx?cluster=devnet) |
+| Deployer, upgrade authority of the three programs, oracle admin, market admin, holder of the test USDC reserve | [`CtxvsRZQQVbESUCFbNu6uATrqexH7DqfKLF1RvVo3dbx`](https://explorer.solana.com/address/CtxvsRZQQVbESUCFbNu6uATrqexH7DqfKLF1RvVo3dbx?cluster=devnet) |
 | Oracle publisher | [`FSGwC6M3mDZrAeAk91WRfe2hTdc9GdRm76V7MJJ2ZEoz`](https://explorer.solana.com/address/FSGwC6M3mDZrAeAk91WRfe2hTdc9GdRm76V7MJJ2ZEoz?cluster=devnet) |
-| Test USDC mint (6 decimals, mint authority is the deployer) | [`5BCHabUUzLc6hu82zSuu6oXg5L5aXNNw1749mq1h7gim`](https://explorer.solana.com/address/5BCHabUUzLc6hu82zSuu6oXg5L5aXNNw1749mq1h7gim?cluster=devnet) |
+| Test USDC mint (6 decimals, mint authority is the address below) | [`5BCHabUUzLc6hu82zSuu6oXg5L5aXNNw1749mq1h7gim`](https://explorer.solana.com/address/5BCHabUUzLc6hu82zSuu6oXg5L5aXNNw1749mq1h7gim?cluster=devnet) |
+| Mint authority of test USDC: `test_faucet`, seed `"authority"`; no key signs for it | [`GSWc6ArbTRbZ5X4EKkU1SKpUyrZekgDtcX5JG9HEkfhF`](https://explorer.solana.com/address/GSWc6ArbTRbZ5X4EKkU1SKpUyrZekgDtcX5JG9HEkfhF?cluster=devnet) |
 
 Program accounts, each derived from fixed seeds and owned by its program:
 
@@ -437,7 +441,7 @@ The landing page is at `/`, the trading page at `/trade`. The application reads 
 | Devnet (default) | `/trade` or `/trade?mode=devnet` | Reads the programs on Solana devnet; orders and transfers are devnet transactions the wallet signs |
 | Simulation | `/trade?mode=simulation` | A local simulation with a simulated USDC balance; no network request beyond the data files |
 
-**Trading on devnet** needs a wallet switched to devnet, some devnet SOL for fees, and test USDC of the mint above. The page does not hand out test USDC, and only the deployer can mint it. Without it, markets, quotes and depth are still readable, and Simulation mode shows the full trading flow.
+**Trading on devnet** needs a wallet switched to devnet, some devnet SOL for fees (from [faucet.solana.com](https://faucet.solana.com/)), and test USDC of the mint above. The deposit dialog hands test USDC out: `Get test USDC` sends one `test-faucet` claim that tops the wallet up to 10,000, and is offered again whenever the wallet holds less. Without a wallet, markets, quotes and depth are still readable, and Simulation mode shows the full trading flow.
 
 Other commands:
 
@@ -465,15 +469,15 @@ python3 indexer/index.py 2026-11-30       # index, Merkle root and statistic for
 Rust, Anchor 1.2.2, Solana CLI 4.1.2.
 
 ```sh
-cargo check --manifest-path onchain/Cargo.toml   # type-check both programs
+cargo check --manifest-path onchain/Cargo.toml   # type-check the three programs
 cd onchain && anchor build                       # target/deploy/*.so and target/idl/*.json
 pnpm --dir frontend gen:chain                    # program clients from the IDL into frontend/src/trade/chain/generated
 ```
 
-End to end on a local validator: create the oracle and the markets, then deposit, quote, open, reduce, close and withdraw through the same client the page uses. A long is then held across a second print that the operator's commands below publish, settle and quote again.
+End to end on a local validator: create the oracle and the markets, mint the test USDC reserve and hand the mint to the faucet, then claim, deposit, quote, open, reduce, close and withdraw through the same client the page uses. A long is then held across a second print that the operator's commands below publish, settle and quote again.
 
 ```sh
-cd onchain && anchor localnet --skip-build       # terminal 1: validator with both programs on 127.0.0.1:8899
+cd onchain && anchor localnet --skip-build       # terminal 1: validator with the three programs on 127.0.0.1:8899
 REM_LOCALNET=1 pnpm --dir frontend exec vitest run src/trade/chain/localnet.test.ts   # terminal 2
 ```
 
@@ -493,7 +497,7 @@ python3 indexer/index.py --latest 2026-12-01                       # the page sh
 
 `ops:publish` sends nothing when the day is already the latest print. It refuses an earlier day, and a day in which a guarded sector moves more than 30%, naming the sector with both values; publishing past the move limit is an admin override that neither command can do. `ops:keep` settles funding and posts the makers' quotes around the indexes of the latest print. A market that fails does not stop the others; the command names it and exits non-zero. Run `ops:keep` after every print: a market that nobody touches between two prints loses a funding period.
 
-The commands read `publisher.json`, `maker-a.json` and `maker-b.json` from `onchain/.keys/` (or `REM_KEYS`), never create a key and never read the admin key. `REM_RPC` replaces the devnet endpoint and `REM_DRY_RUN=1` works for both commands. A maker whose collateral no longer covers its quote needs test USDC minted and deposited by the admin, by hand.
+The commands read `publisher.json`, `maker-a.json` and `maker-b.json` from `onchain/.keys/` (or `REM_KEYS`), never create a key and never read the admin key. `REM_RPC` replaces the devnet endpoint and `REM_DRY_RUN=1` works for both commands. A maker whose collateral no longer covers its quote needs test USDC transferred from the deployer's reserve and deposited, by hand: since the faucet holds the mint, nobody can mint test USDC outside a claim.
 
 ### The daily run
 
@@ -523,6 +527,7 @@ A day that cannot be finished blocks the days after it, because prints are publi
 - **Large records are sampled.** Above 1,000 transactions a record lists 100 of them.
 - **Coverage is major Solana protocols, not all.** A protocol is registered only if its revenue can be computed from public chain data, and it counts only from its effective-from day.
 - **History is provisional.** The project's own records start on 2026-11-17. The weekly-move statistic uses the DefiLlama series for earlier days and is marked provisional until 365 days of own records exist.
+- **The faucet does not limit a person.** A claim tops a wallet up to 10,000 test USDC, and a wallet that deposits can claim again; a new wallet is free. What bounds a market is its open interest cap and the admin's pause. The deployer minted a reserve of 100,000,000 test USDC before handing the mint to the faucet; the handover cannot be undone.
 - **Devnet state is a seed.** Two makers run by the project quote every market, and the maximum print age is 30 days. Funding has been settled only with no open interest, and liquidation has not run on devnet.
 - **Not audited**, and liquidation in the programs has no automated test yet.
 
@@ -562,7 +567,7 @@ registry/     protocols.json (the universe), prices.json (staking token price li
 rules/        one .sql per protocol, common.sql shared by all rules
 indexer/      rows.py, index.py, merkle.py, dune.py, publish.py, ranges.py, verify.py
 data/<day>/   rows.jsonl, tx/<id>.jsonl, index.json
-onchain/      Anchor workspace: programs/oracle-print, programs/perp-market
+onchain/      Anchor workspace: programs/oracle-print, programs/perp-market, programs/test-faucet
 frontend/     the web application; src/trade/chain is the on-chain client
 openspec/     specs (the behavior contract) and changes
 research/     measurements behind the rules and their cost

@@ -11,7 +11,8 @@ import {
 import { AccountState, getTokenEncoder } from "@solana-program/token";
 import { describe, expect, test } from "vitest";
 import type { Print } from "../../lib/data";
-import type { OrderRequest, TransactionSender } from "../contract";
+import type { OrderRequest, TradeClient, TransactionSender } from "../contract";
+import { createMockTradeClient } from "../mockClient";
 import type { SectorId } from "../types";
 import { ChainTradeClient } from "./client";
 import { marketFixture, oracleFixture, traderFixture } from "./fixtures";
@@ -64,6 +65,7 @@ function fakeChain() {
     quote: validQuote,
     status: { err: null as unknown, confirmationStatus: "confirmed" as string | null },
     calls: [] as string[],
+    lamports: 1_000_000_000,
   };
   const account = (bytes: Uint8Array | null) =>
     bytes && { data: [b64.decode(bytes), "base64"], executable: false, lamports: 1, owner: PAYER, rentEpoch: 0, space: bytes.length };
@@ -102,6 +104,8 @@ function fakeChain() {
             : null;
         return { context: { slot: 1 }, value: { err: null, logs: [], accounts: null, unitsConsumed: 1, returnData: ret && { programId: PAYER, data: [b64.decode(ret), "base64"] } } };
       }
+      case "getBalance":
+        return { context: { slot: 1 }, value: state.lamports };
       case "getLatestBlockhash":
         return { context: { slot: 1 }, value: { blockhash: "11111111111111111111111111111111", lastValidBlockHeight: 10 } };
       case "getSignatureStatuses":
@@ -316,6 +320,44 @@ describe("on-chain client writes", () => {
     const { client } = await connected();
     expect(await client.depositCollateral("APPS", 0)).toMatchObject({ errorCode: "InvalidAmount" });
     expect(await client.depositCollateral("APPS", 6000)).toMatchObject({ errorCode: "InsufficientWalletBalance" });
+  });
+
+  test("a claim is one faucet transaction, and its error number is read from the faucet's table", async () => {
+    let signed = 0;
+    const { client, state } = await connected(async () => (signed++, sig));
+    state.calls.length = 0;
+    expect(await client.claimTestUsdc()).toMatchObject({ ok: true, errorCode: null });
+    expect(signed).toBe(1);
+    expect(state.calls.slice(0, 2)).toEqual(["getBalance", "getLatestBlockhash"]);
+    // 6000 is SectorNotGuarded in perp-market and AlreadyFunded in test-faucet
+    state.status = { err: { InstructionError: [0, { Custom: 6000 }] }, confirmationStatus: "confirmed" };
+    expect(await client.claimTestUsdc()).toMatchObject({ ok: false, errorCode: "AlreadyFunded" });
+  });
+
+  test("a second claim while the first is pending sends nothing", async () => {
+    let release!: () => void;
+    let signed = 0;
+    const { client } = await connected(() => (signed++, new Promise<Uint8Array>(r => (release = () => r(sig)))));
+    const first = client.claimTestUsdc();
+    expect(await client.claimTestUsdc()).toMatchObject({ ok: false, errorCode: null });
+    await new Promise(r => setTimeout(r, 10));
+    release();
+    expect((await first).ok).toBe(true);
+    expect(signed).toBe(1);
+  });
+
+  test("a wallet without SOL is told so before the wallet is asked", async () => {
+    let signed = 0;
+    const { client, state } = await connected(async () => (signed++, sig));
+    state.lamports = 4_000;
+    state.calls.length = 0;
+    expect(await client.claimTestUsdc()).toMatchObject({ ok: false, errorCode: "InsufficientSol" });
+    expect(signed).toBe(0);
+    expect(state.calls).toEqual(["getBalance"]);
+  });
+
+  test("the simulation offers no claim", () => {
+    expect((createMockTradeClient(PRINT) as TradeClient).claimTestUsdc).toBeUndefined();
   });
 
   test("without a signer the client serves reads and sends nothing", async () => {

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-REM: perpetual markets on Solana where a trader goes long or short a sector's share of protocol revenue. The repository holds the data pipeline that produces the daily sector index, the web application that shows it, and the two on-chain programs in `onchain/`: `oracle-print` publishes the daily index and `perp-market` trades against it. The programs are tested end to end by a local-validator scenario that drives the page's on-chain client (`frontend/src/trade/chain/`). `/trade` runs in one of two modes: `Devnet` (that client, against the programs on devnet) or `Simulation` (the local simulation in `frontend/src/trade/mockClient.ts`).
+REM: perpetual markets on Solana where a trader goes long or short a sector's share of protocol revenue. The repository holds the data pipeline that produces the daily sector index, the web application that shows it, and the three on-chain programs in `onchain/`: `oracle-print` publishes the daily index, `perp-market` trades against it, and `test-faucet` hands out the test USDC that trading on devnet needs. The programs are tested end to end by a local-validator scenario that drives the page's on-chain client (`frontend/src/trade/chain/`). `/trade` runs in one of two modes: `Devnet` (that client, against the programs on devnet) or `Simulation` (the local simulation in `frontend/src/trade/mockClient.ts`).
 
 ## Commands
 
@@ -42,11 +42,11 @@ python3 indexer/index.py --latest 2026-11-30           # point data/latest.json 
 On-chain programs (`onchain/`, Rust, Anchor 1.2.2, Solana CLI 4.1.2):
 
 ```sh
-cargo check --manifest-path onchain/Cargo.toml   # type-check both programs, no Anchor CLI needed
+cargo check --manifest-path onchain/Cargo.toml   # type-check the three programs, no Anchor CLI needed
 cd onchain && anchor build                       # target/deploy/*.so and target/idl/*.json
 pnpm --dir frontend gen:chain                    # after anchor build: program clients from target/idl into frontend/src/trade/chain/generated
-cd onchain && anchor localnet --skip-build       # local validator with both programs, on 127.0.0.1:8899
-REM_LOCALNET=1 pnpm --dir frontend exec vitest run src/trade/chain/localnet.test.ts   # bootstrap it, then deposit, quote, open, reduce, close, withdraw, then a second print, keeper and funding
+cd onchain && anchor localnet --skip-build       # local validator with the three programs, on 127.0.0.1:8899
+REM_LOCALNET=1 pnpm --dir frontend exec vitest run src/trade/chain/localnet.test.ts   # bootstrap it, then claim test USDC, deposit, quote, open, reduce, close, withdraw, then a second print, keeper and funding
 ```
 
 Each data day, after `index.py`, in this order (devnet by default; `REM_RPC`, `REM_KEYS`, `REM_DRY_RUN=1`):

@@ -1,21 +1,22 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
 import { createSolanaRpc, generateKeyPairSigner, type Address } from "@solana/kit";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { fetchMint, findAssociatedTokenPda, getMintToInstruction, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { describe, expect, test } from "vitest";
 import { MARKET_IDS } from "../../config";
 import type { Print } from "../../lib/data";
 import type { OrderRequest } from "../contract";
 import { MARKET_CONFIGS } from "../markets";
-import { airdrop, bootstrap, hex, keypairSender, mintUsdc, send, type IndexFile } from "./bootstrap";
+import { airdrop, bootstrap, handMintToFaucet, hex, keypairSender, RESERVE_USDC, send, type IndexFile } from "./bootstrap";
 import { ChainTradeClient } from "./client";
 import { fetchDailyPrint, fetchOracleConfig, findConfigPda as findOracleConfigPda } from "./generated/oraclePrint";
 import { fetchMarket, fetchTraderAccount, findMarketPda, findTraderPda, findVaultPda, getDepositCollateralInstructionAsync } from "./generated/perpMarket";
+import { findAuthorityPda as findFaucetAuthorityPda, getClaimInstructionAsync } from "./generated/testFaucet";
 import { keep, publishPrint } from "./operate";
 import { dayNumber, markUnits } from "./snapshot";
 
 // The first executed test of the programs: bootstrap a local validator, then drive the on-chain client
-// with a keypair signer through deposit, quote, open, reduce, close and withdraw. Then a long is held across a second
+// with a keypair signer through the faucet claim, deposit, quote, open, reduce, close and withdraw. Then a long is held across a second
 // daily index: the operator's commands publish it, settle funding and restore the makers' quotes (spec: daily-operations).
 // Run with `anchor localnet` up:  REM_LOCALNET=1 pnpm --dir frontend exec vitest run src/trade/chain/localnet.test.ts
 
@@ -41,7 +42,18 @@ describe.skipIf(!process.env.REM_LOCALNET)("local validator scenario", () => {
     );
     for (const k of [admin, publisher, makerA, makerB, trader]) await airdrop(rpc, k.address, 100);
     await bootstrap(rpc, { admin, publisher, mint, makers: [makerA, makerB] }, index);
-    await mintUsdc(rpc, admin, mint.address, trader.address, 10_000);
+
+    // ---- test USDC: the reserve is the whole supply, and only the faucet can mint more (spec: test-faucet) ----
+    const ata = async (owner: Address) => (await findAssociatedTokenPda({ mint: mint.address, owner, tokenProgram: TOKEN_PROGRAM_ADDRESS }))[0];
+    const mintState = async () => (await fetchMint(rpc, mint.address)).data;
+    const reserve = BigInt(RESERVE_USDC) * 1_000_000n;
+    expect((await mintState()).mintAuthority).toEqual({ __option: "Some", value: (await findFaucetAuthorityPda())[0] });
+    expect((await mintState()).supply).toBe(reserve);
+    await handMintToFaucet(rpc, admin, mint.address); // a second run of the step
+    expect((await mintState()).supply).toBe(reserve);
+    await expect(
+      send(rpc, admin, [getMintToInstruction({ mint: mint.address, token: await ata(admin.address), mintAuthority: admin, amount: 1n })])
+    ).rejects.toThrow();
 
     const client = new ChainTradeClient({
       rpc,
@@ -54,6 +66,18 @@ describe.skipIf(!process.env.REM_LOCALNET)("local validator scenario", () => {
     client.setTrader(trader.address, keypairSender(rpc, trader));
     await client.refresh();
     expect(client.getStatus()).toEqual({ loading: false, stale: false, unreachable: false });
+
+    // first claim: the token account is created and holds the cap; at the cap the program refuses
+    expect(client.getTrader().usdcBalance).toBe(0);
+    expect(await client.claimTestUsdc()).toMatchObject({ ok: true });
+    expect(client.getTrader().usdcBalance).toBe(10_000);
+    expect(await client.claimTestUsdc()).toMatchObject({ ok: false, errorCode: "AlreadyFunded" });
+    // a claim reaches only the signer's own token account
+    await send(rpc, makerA, [await getClaimInstructionAsync({ owner: makerA, mint: mint.address })]);
+    await expect(
+      send(rpc, trader, [await getClaimInstructionAsync({ owner: trader, mint: mint.address, ownerToken: await ata(makerA.address) })])
+    ).rejects.toThrow();
+    expect((await mintState()).supply).toBe(reserve + 20_000_000_000n);
     const apps = client.getMarket("APPS");
     expect(apps.dailyIndex).toBeCloseTo(31.3508, 4);
     // mid of the tight quote: the index
@@ -67,6 +91,9 @@ describe.skipIf(!process.env.REM_LOCALNET)("local validator scenario", () => {
     expect(client.getTraderAccount("APPS").collateral).toBe(2000);
     expect(client.getTrader().usdcBalance).toBe(8000);
     expect(client.getTraderAccount("LAUNCH").collateral).toBe(0);
+    // a claim after a deposit tops the wallet up again
+    expect(await client.claimTestUsdc()).toMatchObject({ ok: true });
+    expect(client.getTrader().usdcBalance).toBe(10_000);
 
     // quote
     const open: OrderRequest = { side: "long", size: 0.1, leverage: 2, maxSlippagePct: 2, reduceOnly: false };
@@ -101,7 +128,7 @@ describe.skipIf(!process.env.REM_LOCALNET)("local validator scenario", () => {
     const out = await client.withdrawCollateral("APPS", all, "12:04");
     expect(out).toMatchObject({ ok: true });
     expect(client.getTraderAccount("APPS").collateral).toBe(0);
-    expect(client.getTrader().usdcBalance).toBeCloseTo(8000 + all, 6);
+    expect(client.getTrader().usdcBalance).toBeCloseTo(10_000 + all, 6);
 
     // ---- a second daily index, a long held across it ----
     const [appsMarket] = await findMarketPda({ marketId: MARKET_IDS.APPS });
@@ -159,7 +186,7 @@ describe.skipIf(!process.env.REM_LOCALNET)("local validator scenario", () => {
     expect(again.skipped).toHaveLength(MARKET_CONFIGS.length);
 
     // funding: the average mark was the old index, below the new one, so the short makers pay the long the 2% cap
-    const [ownerToken] = await findAssociatedTokenPda({ mint: mint.address, owner: trader.address, tokenProgram: TOKEN_PROGRAM_ADDRESS });
+    const ownerToken = await ata(trader.address);
     const [vault] = await findVaultPda({ market: appsMarket });
     await send(rpc, trader, [await getDepositCollateralInstructionAsync({ owner: trader, market: appsMarket, vault, ownerToken, amount: 1_000_000n })]);
     const received = (await collateral(trader.address)) - traderBefore - 1_000_000n;

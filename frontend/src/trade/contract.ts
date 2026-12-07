@@ -11,6 +11,8 @@ export const USDC_SCALE = 1_000_000n; // $1.00 = 1_000_000 (SPL USDC 6 decimals)
 export const BPS_SCALE = 10_000n; // 100% = 10_000 bps
 export const MIN_LOT_UNITS = 10_000n; // 0.01 contracts
 export const SECTOR_SUM_UNITS = 1_000_000n; // 100.0000 pp
+/** What a wallet holds after a faucet claim, in USDC; `CAP` of the `test-faucet` program. */
+export const TEST_USDC_CAP = 10_000;
 
 export type OracleErrorCode =
   | "Unauthorized"
@@ -45,14 +47,17 @@ export type PerpErrorCode =
   | "InvalidParams"
   | "Unauthorized";
 
+export type FaucetErrorCode = "AlreadyFunded";
+
 export type ClientValidationErrorCode =
   | "InvalidAmount"
   | "InsufficientWalletBalance"
+  | "InsufficientSol"
   | "WalletRejected"
   | "NetworkError"
   | "OutcomeUnknown";
 
-export type ProgramErrorCode = OracleErrorCode | PerpErrorCode | ClientValidationErrorCode;
+export type ProgramErrorCode = OracleErrorCode | PerpErrorCode | FaucetErrorCode | ClientValidationErrorCode;
 
 export const ALL_PROGRAM_ERROR_CODES: readonly ProgramErrorCode[] = [
   "Unauthorized",
@@ -83,8 +88,10 @@ export const ALL_PROGRAM_ERROR_CODES: readonly ProgramErrorCode[] = [
   "QuoteStillBacked",
   "WrongMaker",
   "InvalidParams",
+  "AlreadyFunded",
   "InvalidAmount",
   "InsufficientWalletBalance",
+  "InsufficientSol",
   "WalletRejected",
   "NetworkError",
   "OutcomeUnknown",
@@ -329,6 +336,8 @@ export interface TradeClient {
   placeOrder(id: SectorId, params: OrderRequest, timestamp: string): Promise<OrderExecutionResult>;
   depositCollateral(id: SectorId, amount: number, timestamp?: string): Promise<TradeActionResult>;
   withdrawCollateral(id: SectorId, amount: number, timestamp?: string): Promise<TradeActionResult>;
+  /** Optional: tops the wallet up to `TEST_USDC_CAP` from the faucet. Absent where USDC is simulated. */
+  claimTestUsdc?(): Promise<TradeActionResult>;
   subscribe(listener: () => void): () => void;
   getVersion(): number;
   /** Optional: reload now, after a failure. */

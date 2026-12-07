@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ORACLE_ERRORS, PERP_ERRORS } from "./chain/errors";
+import { FAUCET_ERRORS, ORACLE_ERRORS, PERP_ERRORS } from "./chain/errors";
 import { ALL_PROGRAM_ERROR_CODES } from "./contract";
 import { formatProgramError } from "./errors";
 
@@ -23,8 +23,9 @@ describe("canonical program error message mapping", () => {
     expect(formatProgramError("WithdrawalLimitExceeded", { maxWithdrawableUsd: 2250 })).toContain("$2,250.00");
   });
 
-  test("every error name of both programs has a message", () => {
-    const names = [...ORACLE_ERRORS.values(), ...PERP_ERRORS.values()];
+  test("every error name of the three programs has a message", () => {
+    const names = [...ORACLE_ERRORS.values(), ...PERP_ERRORS.values(), ...FAUCET_ERRORS.values()];
+    expect(FAUCET_ERRORS.size).toBe(1);
     expect(ORACLE_ERRORS.size).toBe(6);
     expect(PERP_ERRORS.size).toBe(23);
     for (const name of names) {
@@ -33,5 +34,8 @@ describe("canonical program error message mapping", () => {
     }
     expect(PERP_ERRORS.get(6006)).toBe("OiCapExceeded");
     expect(ORACLE_ERRORS.get(6001)).toBe("SameAdminAndPublisher");
+    // the same number in another program is another error
+    expect(FAUCET_ERRORS.get(6000)).toBe("AlreadyFunded");
+    expect(PERP_ERRORS.get(6000)).not.toBe("AlreadyFunded");
   });
 });

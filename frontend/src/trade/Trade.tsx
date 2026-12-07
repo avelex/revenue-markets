@@ -255,6 +255,13 @@ export function TradeWorkspace({
     return null;
   };
 
+  const handleClaim = async () => {
+    const res = await client.claimTestUsdc!();
+    if (res.ok) setStatusMsg("Test USDC received from the faucet.", res.signature);
+    else if (res.signature) setStatusMsg(res.error ?? "Test USDC could not be claimed.", res.signature);
+    return res;
+  };
+
   const dialogAccount = accounts[colDialog.marketId];
 
   return (
@@ -370,6 +377,7 @@ export function TradeWorkspace({
         devnet={devnet}
         blocked={stale}
         onSimulation={() => onMode("simulation")}
+        onClaim={client.claimTestUsdc ? handleClaim : undefined}
         open={colDialog.open}
         initialMode={colDialog.mode}
         marketId={colDialog.marketId}

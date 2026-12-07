@@ -101,7 +101,7 @@ describe("program-interface fixed-point contract", () => {
   });
 
   test("exports complete canonical error code catalog", () => {
-    expect(ALL_PROGRAM_ERROR_CODES.length).toBe(33);
-    expect(new Set(ALL_PROGRAM_ERROR_CODES).size).toBe(33);
+    expect(ALL_PROGRAM_ERROR_CODES.length).toBe(35);
+    expect(new Set(ALL_PROGRAM_ERROR_CODES).size).toBe(35);
   });
 });

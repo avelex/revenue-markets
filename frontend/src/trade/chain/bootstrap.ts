@@ -18,10 +18,14 @@ import {
 } from "@solana/kit";
 import { getCreateAccountInstruction, getTransferSolInstruction } from "@solana-program/system";
 import {
+  AuthorityType,
+  fetchMint,
   findAssociatedTokenPda,
   getCreateAssociatedTokenIdempotentInstructionAsync,
   getInitializeMint2Instruction,
   getMintToInstruction,
+  getSetAuthorityInstruction,
+  getTransferInstruction,
   TOKEN_PROGRAM_ADDRESS,
 } from "@solana-program/token";
 import { MARKET_IDS } from "../../config";
@@ -46,8 +50,9 @@ import {
   getPostQuoteInstructionAsync,
 } from "./generated/perpMarket";
 import { dayNumber, SECTOR_SLOTS } from "./snapshot";
+import { findAuthorityPda as findFaucetAuthorityPda } from "./generated/testFaucet";
 
-// Brings a cluster to a tradable state (design decision 9): test USDC, oracle, one daily index,
+// Brings a cluster to a tradable state (design decision 9): test USDC and its faucet, oracle, one daily index,
 // protocol, seven markets and two makers with two-sided quotes. Used by the local-validator test
 // and, once, by the devnet seed. Not part of the page.
 
@@ -109,7 +114,9 @@ export function keypairSender(rpc: R, signer: KeyPairSigner): TransactionSender 
     const signature = await signBytes(signer.keyPair.privateKey, tx.messageBytes as unknown as Uint8Array);
     const signed = { ...tx, signatures: { ...tx.signatures, [signer.address]: signature } };
     const base64 = getBase64EncodedWireTransaction(signed as never);
-    await rpc.sendTransaction(base64, { encoding: "base64", preflightCommitment: "confirmed" }).send();
+    // No preflight: a transaction the program refuses lands and fails, and the client reads the error from its status,
+    // as it does after a wallet that sends without simulating.
+    await rpc.sendTransaction(base64, { encoding: "base64", skipPreflight: true }).send();
     return new Uint8Array(signature);
   };
 }
@@ -132,12 +139,34 @@ export async function createUsdcMint(rpc: R, admin: KeyPairSigner, mint: KeyPair
   ]);
 }
 
-/** Mints test USDC (whole dollars) to the owner's associated token account, creating it if needed. */
-export async function mintUsdc(rpc: R, admin: KeyPairSigner, mint: Address, owner: Address, usdc: number) {
-  const [token] = await findAssociatedTokenPda({ mint, owner, tokenProgram: TOKEN_PROGRAM_ADDRESS });
+/** Whole dollars the admin keeps for makers and insurance funds once nobody can mint by hand. */
+export const RESERVE_USDC = 100_000_000;
+
+/**
+ * Mints the reserve to the admin and hands the mint authority to `test-faucet`, in one transaction:
+ * there is no way back, so the handover never happens without the reserve. Skipped once the faucet holds the mint.
+ */
+export async function handMintToFaucet(rpc: R, admin: KeyPairSigner, mint: Address) {
+  const [faucet] = await findFaucetAuthorityPda();
+  const { mintAuthority } = (await call(() => fetchMint(rpc, mint))).data;
+  const authority = mintAuthority.__option === "Some" ? mintAuthority.value : null;
+  if (authority === faucet) return;
+  if (authority !== admin.address) throw new Error(`mint ${mint}: authority is ${authority}, neither the admin nor test-faucet`);
+  const [token] = await findAssociatedTokenPda({ mint, owner: admin.address, tokenProgram: TOKEN_PROGRAM_ADDRESS });
+  await send(rpc, admin, [
+    await getCreateAssociatedTokenIdempotentInstructionAsync({ payer: admin, owner: admin.address, mint }),
+    getMintToInstruction({ mint, token, mintAuthority: admin, amount: BigInt(RESERVE_USDC) * 1_000_000n }),
+    getSetAuthorityInstruction({ owned: mint, owner: admin, authorityType: AuthorityType.MintTokens, newAuthority: faucet }),
+  ]);
+}
+
+/** Transfers test USDC (whole dollars) from the admin's reserve to the owner's associated token account, creating it if needed. */
+export async function fundUsdc(rpc: R, admin: KeyPairSigner, mint: Address, owner: Address, usdc: number) {
+  const [source] = await findAssociatedTokenPda({ mint, owner: admin.address, tokenProgram: TOKEN_PROGRAM_ADDRESS });
+  const [destination] = await findAssociatedTokenPda({ mint, owner, tokenProgram: TOKEN_PROGRAM_ADDRESS });
   await send(rpc, admin, [
     await getCreateAssociatedTokenIdempotentInstructionAsync({ payer: admin, owner, mint }),
-    getMintToInstruction({ mint, token, mintAuthority: admin, amount: BigInt(usdc) * 1_000_000n }),
+    getTransferInstruction({ source, destination, authority: admin, amount: BigInt(usdc) * 1_000_000n }),
   ]);
 }
 
@@ -201,6 +230,7 @@ export async function bootstrap(rpc: R, keys: BootstrapKeys, file: IndexFile, ma
   const { admin, publisher, mint, makers } = keys;
   // Every step skips what exists, so a run cut off by the endpoint can be started again.
   await createUsdcMint(rpc, admin, mint);
+  await handMintToFaucet(rpc, admin, mint.address);
 
   if (!(await exists(rpc, (await findOracleConfigPda())[0]))) {
     await send(rpc, admin, [await getInitOracleInstructionAsync({ admin, publisher: publisher.address })]);
@@ -241,7 +271,7 @@ export async function bootstrap(rpc: R, keys: BootstrapKeys, file: IndexFile, ma
     ]);
   }
 
-  // Makers: per market, test USDC then collateral, skipped where the maker already has an account; then quotes.
+  // Makers: per market, test USDC from the reserve then collateral, skipped where the maker already has an account; then quotes.
   for (const maker of makers) {
     const [ownerToken] = await findAssociatedTokenPda({ mint: mint.address, owner: maker.address, tokenProgram: TOKEN_PROGRAM_ADDRESS });
     for (const cfg of MARKET_CONFIGS) {
@@ -249,7 +279,7 @@ export async function bootstrap(rpc: R, keys: BootstrapKeys, file: IndexFile, ma
       if (await exists(rpc, (await findTraderPda({ market, owner: maker.address }))[0])) continue;
       const ask = (indexOf(file, cfg.id) * 10_100n) / 10_000n;
       const need = backing(cfg.ladderSteps[cfg.ladderSteps.length - 1], ask, cfg.maxLeverage);
-      await mintUsdc(rpc, admin, mint.address, maker.address, need);
+      await fundUsdc(rpc, admin, mint.address, maker.address, need);
       const [vault] = await findVaultPda({ market });
       await send(rpc, maker, [
         await getDepositCollateralInstructionAsync({ owner: maker, market, vault, ownerToken, amount: BigInt(need) * 1_000_000n }),

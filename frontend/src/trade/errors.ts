@@ -92,6 +92,10 @@ export function formatProgramError(code: ProgramErrorCode, ctx: ErrorContext = {
       return "The best quote changed before the order arrived. Review the preview and submit again.";
     case "InvalidParams":
       return "Market parameters are invalid.";
+    case "AlreadyFunded":
+      return "This wallet already holds 10,000 test USDC. Deposit some of it to claim again.";
+    case "InsufficientSol":
+      return "This wallet needs devnet SOL to pay the transaction fee.";
     case "InvalidAmount":
       return "Enter a USDC amount greater than zero.";
     case "InsufficientWalletBalance":

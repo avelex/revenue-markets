@@ -2564,7 +2564,17 @@ main.tr-main > section.tr-ticker {
 .tr-error-slot {
   min-height: 2.5rem;
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
+  gap: 6px;
+}
+
+/* the faucet line of the deposit dialog: a sentence and its actions, wrapping on a phone */
+.tr-faucet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
 }
 
 .tr-field-error {

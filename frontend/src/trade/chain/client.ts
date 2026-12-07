@@ -45,7 +45,8 @@ import {
 import { formatProgramError, type ErrorContext } from "../errors";
 import { MARKET_CONFIGS, MIN_LOT } from "../markets";
 import type { PoolTrade, SectorId, Side, UserFill } from "../types";
-import { PERP_ERRORS } from "./errors";
+import { FAUCET_ERRORS, PERP_ERRORS } from "./errors";
+import { getClaimInstructionAsync } from "./generated/testFaucet";
 import { findConfigPda as findOraclePda, getOracleConfigDecoder, type OracleConfig } from "./generated/oraclePrint";
 import {
   findMarketPda,
@@ -100,6 +101,8 @@ const IDS = MARKET_CONFIGS.map(c => c.id);
 const SIM_LIFETIME = { blockhash: "11111111111111111111111111111111" as Blockhash, lastValidBlockHeight: 0n };
 const ACTIONS = { [TradeAction.Open]: "Open", [TradeAction.Increase]: "Increase", [TradeAction.Reduce]: "Reduce", [TradeAction.Close]: "Close" } as const;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+const FEE_LAMPORTS = 5_000n; // one signature
+const TOKEN_ACCOUNT_RENT_LAMPORTS = 2_039_280n; // rent exemption of a 165-byte token account
 const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
 const b64 = getBase64Encoder();
 
@@ -107,8 +110,8 @@ function fail(errorCode: ProgramErrorCode | null, error: string, signature?: str
   return { ok: false, errorCode, error, ...(signature ? { signature } : {}) };
 }
 
-function programFailure(code: number | null, ctx: ErrorContext = {}, signature?: string): SendOutcome {
-  const name = code === null ? undefined : PERP_ERRORS.get(code);
+function programFailure(code: number | null, ctx: ErrorContext = {}, signature?: string, errors = PERP_ERRORS): SendOutcome {
+  const name = code === null ? undefined : errors.get(code);
   if (name) return fail(name, formatProgramError(name, ctx), signature);
   return fail(null, `The transaction failed${code === null ? "" : ` (error ${code})`}. Nothing changed.`, signature);
 }
@@ -562,8 +565,8 @@ export class ChainTradeClient implements TradeClient {
 
   // --- writes ------------------------------------------------------------------------------
 
-  /** Sends one transaction through the frontend's sender and waits for its outcome. */
-  private async send(ixs: Instruction[]): Promise<SendOutcome> {
+  /** Sends one transaction through the frontend's sender and waits for its outcome. `errors` is the table of the program it calls. */
+  private async send(ixs: Instruction[], errors = PERP_ERRORS): Promise<SendOutcome> {
     const owner = this.address as Address;
     let wire: Uint8Array;
     try {
@@ -585,7 +588,7 @@ export class ChainTradeClient implements TradeClient {
     } catch (e) {
       // A wallet that simulates before sending refuses a failing transaction with the program's error.
       const hex = /custom program error: (0x[0-9a-f]+)/i.exec(String((e as Error)?.message ?? e))?.[1];
-      if (hex) return programFailure(Number(hex));
+      if (hex) return programFailure(Number(hex), {}, undefined, errors);
       return fail("WalletRejected", formatProgramError("WalletRejected"));
     }
 
@@ -595,7 +598,7 @@ export class ChainTradeClient implements TradeClient {
       try {
         const { value } = await this.o.rpc.getSignatureStatuses([signature as never]).send();
         const status = value[0];
-        if (status?.err) return programFailure(customCode(status.err), {}, signature);
+        if (status?.err) return programFailure(customCode(status.err), {}, signature, errors);
         if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") {
           const tx = await this.o.rpc
             .getTransaction(signature as never, { commitment: "confirmed", encoding: "json", maxSupportedTransactionVersion: 0 })
@@ -765,5 +768,28 @@ export class ChainTradeClient implements TradeClient {
 
   withdrawCollateral(id: SectorId, amount: number, timestamp = ""): Promise<TradeActionResult> {
     return this.collateral("withdraw", id, amount, timestamp);
+  }
+
+  claimTestUsdc(): Promise<TradeActionResult> {
+    return this.exclusive(() => fail(null, "Another transaction is still pending."), async () => {
+      const early = this.notReady();
+      if (early) return early;
+      const owner = this.address as Address;
+      // Asked before the wallet is: a wallet words an unfunded account as a failed simulation.
+      // ponytail: a balance of zero is read as "no token account yet" and asks for its rent as well; a wallet with an
+      // empty token account and under 0.0021 SOL is turned away wrongly. Keep whether the account exists in the snapshot if that matters.
+      const needed = this.getTrader().usdcBalance > 0 ? FEE_LAMPORTS : TOKEN_ACCOUNT_RENT_LAMPORTS + FEE_LAMPORTS;
+      let lamports: bigint;
+      try {
+        lamports = (await this.o.rpc.getBalance(owner).send()).value;
+      } catch {
+        return fail("NetworkError", formatProgramError("NetworkError"));
+      }
+      if (lamports < needed) return fail("InsufficientSol", formatProgramError("InsufficientSol"));
+      const ix = await getClaimInstructionAsync({ owner: createNoopSigner(owner), mint: this.o.usdcMint });
+      const out = await this.send([ix], FAUCET_ERRORS);
+      if (out.ok || out.errorCode === "OutcomeUnknown") await this.refresh();
+      return { ok: out.ok, errorCode: out.errorCode, error: out.error, signature: out.signature };
+    });
   }
 }
