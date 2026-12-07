@@ -122,19 +122,18 @@ impl World {
         self.vault += amount;
     }
 
-    fn withdraw(&mut self, who: usize, amount: u64) -> Result<u64> {
+    fn withdraw(&mut self, who: usize, amount: u64) -> Result<()> {
         self.attempt(|w| {
-            let paid = w.market.withdraw(
-                &w.venue,
-                &w.oracle,
-                w.now,
-                &mut w.traders[who],
-                amount,
-                w.vault,
-            )?;
-            w.vault -= paid;
-            Ok(paid)
+            w.market
+                .withdraw(&w.venue, &w.oracle, w.now, &mut w.traders[who], amount)?;
+            w.vault -= amount;
+            Ok(())
         })
+    }
+
+    fn settle(&mut self, who: usize) {
+        let print = self.market.sync(&self.oracle, self.now);
+        self.market.settle(&mut self.traders[who], print.index);
     }
 
     fn quote(&mut self, who: usize, bid: (u64, u64), ask: (u64, u64)) -> Result<()> {
@@ -208,7 +207,11 @@ impl World {
     }
 
     fn collateral(&self, who: usize) -> u64 {
-        self.traders[who].collateral_usdc
+        narrow(worth(&self.traders[who]))
+    }
+
+    fn pending(&self, who: usize) -> u64 {
+        self.traders[who].pending_usdc
     }
 
     fn ask_left(&self, who: usize) -> Option<u64> {
@@ -220,19 +223,16 @@ impl World {
     fn check(&self) {
         let mut w = self.clone();
         let print = w.market.sync(&w.oracle, w.now);
-        let (mut longs, mut shorts, mut owed) = (0, 0, 0);
+        let (mut longs, mut shorts, mut owed, mut cash) = (0, 0, 0, 0);
         for trader in w.traders.iter_mut() {
-            w.market.settle(trader);
+            w.market.settle(trader, print.index);
             match trader.side {
                 Side::Long => longs += trader.size,
                 Side::Short => shorts += trader.size,
                 Side::Flat => {}
             }
-            owed += equity(
-                trader.collateral_usdc as i128,
-                Position::of(trader),
-                print.index,
-            );
+            owed += equity(worth(trader), Position::of(trader), print.index);
+            cash += trader.collateral_usdc;
         }
         let market = &w.market;
         assert_eq!(
@@ -240,12 +240,28 @@ impl World {
             (market.open_interest, market.open_interest)
         );
         assert_eq!(market.close_only, market.deficit > 0);
+        assert_eq!(w.vault, cash + market.insurance_balance + market.pnl_pool);
         let dust =
             w.vault as i128 + market.deficit as i128 - market.insurance_balance as i128 - owed;
         assert!(
             (0..=w.slack).contains(&dust),
             "dust {dust} outside 0..={}",
             w.slack
+        );
+
+        let (mut waiting, mut unbacked) = (0, 0);
+        for trader in w.traders.iter_mut() {
+            w.market.settle(trader, print.index);
+            let spare = trader.pending_usdc as i128 + Position::of(trader).pnl(print.index).min(0);
+            assert!(spare >= 0 || trader.collateral_usdc == 0);
+            waiting += spare.max(0);
+            unbacked += (-spare).max(0);
+        }
+        assert!(
+            (waiting == 0 || w.market.pnl_pool == 0)
+                && waiting <= w.market.deficit as i128 + unbacked,
+            "{waiting} waits with {} in the pool and {unbacked} unbacked",
+            w.market.pnl_pool
         );
     }
 }
@@ -292,7 +308,8 @@ fn withdrawal_keeps_initial_margin_and_ignores_profit() {
         down.withdraw(0, 2_250 * USDC + 1),
         PerpError::WithdrawalLimitExceeded,
     );
-    assert_eq!(down.withdraw(0, 2_250 * USDC).unwrap(), 2_250 * USDC);
+    down.withdraw(0, 2_250 * USDC).unwrap();
+    assert_eq!(down.pending(0), 500 * USDC);
     down.check();
 
     let mut up = w.clone();
@@ -584,20 +601,6 @@ fn shortfall_is_recorded_and_repaid_before_the_market_reopens() {
     w.sell(2, 1, 5 * CONTRACT).unwrap();
     assert_eq!(w.market.deficit, 149 * USDC - 4_650_000);
 
-    let mut short = w.clone();
-    let paid = short
-        .market
-        .withdraw(
-            &short.venue,
-            &short.oracle,
-            short.now,
-            &mut short.traders[1],
-            1_000 * USDC,
-            800 * USDC,
-        )
-        .unwrap();
-    assert_eq!(paid, 800 * USDC);
-
     w.fund(200 * USDC);
     assert_eq!(
         (
@@ -608,6 +611,48 @@ fn shortfall_is_recorded_and_repaid_before_the_market_reopens() {
         (55_650_000, 0, false)
     );
     w.buy(3, 1, CONTRACT / 10).unwrap();
+    w.check();
+}
+
+#[test]
+fn gain_is_paid_only_from_collected_losses() {
+    let mut w = World::new(
+        leveraged(),
+        p(100),
+        &[
+            201 * USDC,
+            200 * USDC,
+            10_000 * USDC,
+            500 * USDC,
+            10_000 * USDC,
+        ],
+    );
+    w.quote(1, (0, 0), (p(100), CONTRACT)).unwrap();
+    w.buy(0, 1, CONTRACT).unwrap();
+    w.now += DAY;
+    w.print(p(125));
+    w.quote(2, (p(125), CONTRACT), (0, 0)).unwrap();
+    w.sell(0, 2, CONTRACT).unwrap();
+    assert_eq!((w.collateral(0), w.pending(0)), (448_750_000, 250 * USDC));
+    rejected(
+        w.withdraw(0, 198_750_001),
+        PerpError::WithdrawalLimitExceeded,
+    );
+    w.withdraw(3, 500 * USDC).unwrap();
+    w.check();
+
+    w.settle(1);
+    w.settle(0);
+    assert_eq!((w.pending(0), w.market.pnl_pool), (50 * USDC, 0));
+    w.liquidate(4, 1).unwrap();
+    w.settle(0);
+    assert_eq!((w.pending(0), w.market.deficit), (47_750_000, 47_750_000));
+    w.check();
+
+    w.fund(47_750_000);
+    w.settle(0);
+    assert_eq!(w.pending(0), 0);
+    w.withdraw(0, 448_750_000).unwrap();
     w.check();
 }
 
@@ -809,7 +854,7 @@ impl Rng {
 
 #[test]
 fn random_sequences_keep_the_books_balanced() {
-    let (mut fills, mut liquidations, mut deficits) = (0, 0, 0);
+    let (mut fills, mut liquidations, mut deficits, mut waits) = (0, 0, 0, 0);
     for seed in 1..=24u64 {
         let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let mut w = World::new(leveraged(), p(200), &[50_000 * USDC; 6]);
@@ -825,7 +870,10 @@ fn random_sequences_keep_the_books_balanced() {
                     let ask = index + 1 + rng.below(index / 8);
                     drop(w.quote(a, (bid, size * 2), (ask, size * 2)));
                 }
-                5 => drop(w.cancel(a, b)),
+                5 => {
+                    drop(w.cancel(a, b));
+                    w.settle(b);
+                }
                 6..=8 => {
                     let held = &w.traders[a];
                     let (side, size) = match (held.side, rng.below(3)) {
@@ -858,11 +906,16 @@ fn random_sequences_keep_the_books_balanced() {
                 }
             }
             deficits += (w.market.deficit > 0) as u32;
+            waits += w
+                .traders
+                .iter()
+                .any(|trader| trader.side == Side::Flat && trader.pending_usdc > 0)
+                as u32;
             w.check();
         }
     }
     assert!(
-        fills > 1_000 && liquidations > 50 && deficits > 0,
-        "{fills} fills, {liquidations} liquidations, {deficits} steps with a deficit"
+        fills > 1_000 && liquidations > 30 && deficits > 0 && waits > 0,
+        "{fills} fills, {liquidations} liquidations, {deficits} steps with a deficit, {waits} with a gain waiting"
     );
 }

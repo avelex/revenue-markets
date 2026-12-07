@@ -123,13 +123,12 @@ pub mod perp_market {
 
     pub fn withdraw_collateral(ctx: Context<Collateral>, amount: u64) -> Result<()> {
         let a = ctx.accounts;
-        let paid = a.market.withdraw(
+        a.market.withdraw(
             &a.venue,
             &a.oracle,
             Clock::get()?.unix_timestamp,
             &mut a.trader,
             amount,
-            a.vault.amount,
         )?;
         let market_id = a.market.market_id.to_le_bytes();
         token::transfer(
@@ -142,7 +141,7 @@ pub mod perp_market {
                 },
                 &[&[b"market", market_id.as_ref(), &[a.market.bump]]],
             ),
-            paid,
+            amount,
         )
     }
 
@@ -207,6 +206,13 @@ pub mod perp_market {
         Ok(())
     }
 
+    pub fn settle_trader(ctx: Context<SettleTrader>) -> Result<()> {
+        let a = ctx.accounts;
+        let print = a.market.sync(&a.oracle, Clock::get()?.unix_timestamp);
+        a.market.settle(&mut a.trader, print.index);
+        Ok(())
+    }
+
     pub fn liquidate(ctx: Context<Liquidate>) -> Result<()> {
         let a = ctx.accounts;
         a.market.liquidate(
@@ -251,7 +257,7 @@ pub mod perp_market {
             None => {
                 market.roll(&a.oracle, now);
                 let print = market.print(&a.oracle, now);
-                market.settle(&mut trader);
+                market.settle(&mut trader, print.index);
                 compute_order(
                     &market,
                     &venue,
@@ -262,9 +268,11 @@ pub mod perp_market {
                     limit_price,
                     reduce_only,
                 )
-                .inspect(|fill| {
+                .and_then(|fill| {
+                    market.fill_taker(&mut trader, &fill, print.index, now)?;
                     venue.consume(fill.slot, side, size, market.params.quote_floor());
                     market.refresh_mark(&venue, print.day);
+                    Ok(fill)
                 })
             }
         };
@@ -293,7 +301,7 @@ pub mod perp_market {
             required_margin: narrow(fill.position.initial_margin(market.params.max_leverage)),
             realized_pnl: fill.realized_pnl as i64,
             est_liq_index: liquidation_index(
-                fill.collateral,
+                narrow(worth(&trader)),
                 fill.position,
                 market.params.maint_margin_bps,
             ),
@@ -544,6 +552,20 @@ pub struct SettleFunding<'info> {
     pub market: Box<Account<'info, Market>>,
     #[account(seeds = [b"oracle_config"], bump = oracle.bump, seeds::program = oracle_print::ID)]
     pub oracle: Box<Account<'info, OracleConfig>>,
+}
+
+#[derive(Accounts)]
+pub struct SettleTrader<'info> {
+    #[account(
+        mut,
+        seeds = [b"market", market.market_id.to_le_bytes().as_ref()],
+        bump = market.bump
+    )]
+    pub market: Box<Account<'info, Market>>,
+    #[account(seeds = [b"oracle_config"], bump = oracle.bump, seeds::program = oracle_print::ID)]
+    pub oracle: Box<Account<'info, OracleConfig>>,
+    #[account(mut, constraint = trader.market == market.key())]
+    pub trader: Box<Account<'info, TraderAccount>>,
 }
 
 #[derive(Accounts)]

@@ -161,12 +161,23 @@ impl Position {
     }
 }
 
-pub fn equity(collateral: i128, position: Position, index: u64) -> i128 {
-    collateral + position.pnl(index)
+pub fn worth(trader: &TraderAccount) -> i128 {
+    trader.collateral_usdc as i128 + trader.pending_usdc as i128
 }
 
-pub fn free_collateral(collateral: i128, position: Position, index: u64, max_leverage: u8) -> i128 {
-    collateral + position.pnl(index).min(0) - position.initial_margin(max_leverage)
+pub fn equity(worth: i128, position: Position, index: u64) -> i128 {
+    worth + position.pnl(index)
+}
+
+pub fn free_collateral(
+    trader: &TraderAccount,
+    realized: i128,
+    position: Position,
+    index: u64,
+    max_leverage: u8,
+) -> i128 {
+    let offset = trader.pending_usdc as i128 + realized + position.pnl(index);
+    trader.collateral_usdc as i128 + offset.min(0) - position.initial_margin(max_leverage)
 }
 
 pub fn free_with_quote(
@@ -176,8 +187,7 @@ pub fn free_with_quote(
     max_leverage: u8,
 ) -> i128 {
     let position = Position::of(trader);
-    let collateral = trader.collateral_usdc as i128;
-    let mut free = free_collateral(collateral, position, print.index, max_leverage);
+    let mut free = free_collateral(trader, 0, position, print.index, max_leverage);
     if let Some(quote) = venue.quote_of(&trader.owner, print.day) {
         for (delta, price) in [
             (quote.bid_size as i128, quote.bid_price),
@@ -186,7 +196,8 @@ pub fn free_with_quote(
             if delta != 0 {
                 let (after, realized) = position.fill(delta, price);
                 free = free.min(free_collateral(
-                    collateral + realized,
+                    trader,
+                    realized,
                     after,
                     print.index,
                     max_leverage,
@@ -211,20 +222,21 @@ fn drop_unbacked_quote(
 fn check_leg(
     params: &RiskParams,
     index: u64,
-    (old_collateral, old): (i128, Position),
-    (collateral, position): (i128, Position),
+    (old_worth, old): (i128, Position),
+    trader: &TraderAccount,
 ) -> Result<()> {
-    let surplus = |collateral: i128, position: Position| {
-        equity(collateral, position, index) - position.maintenance(index, params.maint_margin_bps)
+    let position = Position::of(trader);
+    let surplus = |worth: i128, position: Position| {
+        equity(worth, position, index) - position.maintenance(index, params.maint_margin_bps)
     };
     let sound = if position.grows_from(old) {
-        free_collateral(collateral, position, index, params.max_leverage) >= 0
+        free_collateral(trader, 0, position, index, params.max_leverage) >= 0
     } else {
-        surplus(collateral, position) >= 0
-            || (equity(collateral, position, index) >= 0
-                && surplus(collateral, position) >= surplus(old_collateral, old))
+        surplus(worth(trader), position) >= 0
+            || (equity(worth(trader), position, index) >= 0
+                && surplus(worth(trader), position) >= surplus(old_worth, old))
     };
-    require!(collateral >= 0 && sound, PerpError::InsufficientCollateral);
+    require!(sound, PerpError::InsufficientCollateral);
     Ok(())
 }
 
@@ -258,7 +270,6 @@ pub struct Fill {
     pub fee: u64,
     pub position: Position,
     pub realized_pnl: i128,
-    pub collateral: u64,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -303,27 +314,16 @@ pub fn compute_order(
         PerpError::PriceBandExceeded
     );
 
-    let fee = fee(size, price, market.params.taker_fee_bps);
     let (position, realized_pnl) = old.fill(delta, price);
-    let before = taker.collateral_usdc as i128;
-    let collateral = before + realized_pnl - fee as i128;
-    check_leg(
-        &market.params,
-        print.index,
-        (before, old),
-        (collateral, position),
-    )?;
-
     Ok(Fill {
         slot,
         maker: quote.owner,
         action,
         price,
         notional: notional(size, price),
-        fee,
+        fee: fee(size, price, market.params.taker_fee_bps),
         position,
         realized_pnl,
-        collateral: narrow(collateral),
     })
 }
 
@@ -424,24 +424,31 @@ impl Market {
         self.print(oracle, now)
     }
 
-    pub fn settle(&mut self, trader: &mut TraderAccount) {
+    pub fn book(&mut self, trader: &mut TraderAccount, pnl: i128, index: u64) -> u64 {
+        let open_loss = (-Position::of(trader).pnl(index)).max(0);
+        let pending = trader.pending_usdc as i128 + pnl;
+        let paid =
+            (open_loss - pending).clamp(-(self.pnl_pool as i128), trader.collateral_usdc as i128);
+        trader.collateral_usdc = narrow(trader.collateral_usdc as i128 - paid);
+        trader.pending_usdc = narrow((pending + paid).max(0));
+        self.pnl_pool = narrow(self.pnl_pool as i128 + paid);
+        narrow((-(pending + paid)).max(0))
+    }
+
+    pub fn settle(&mut self, trader: &mut TraderAccount, index: u64) {
         let owed = ceil_div(
             Position::of(trader).size * (self.cum_funding - trader.last_cum_funding),
             SIZE_UNIT,
         );
         trader.last_cum_funding = self.cum_funding;
-        if owed <= 0 {
-            trader.collateral_usdc += narrow(-owed);
-            return;
-        }
-        let paid = narrow(owed).min(trader.collateral_usdc);
-        trader.collateral_usdc -= paid;
-        self.absorb(narrow(owed) - paid);
+        let unpaid = self.book(trader, -owed, index);
+        self.absorb(unpaid);
     }
 
     pub fn collect(&mut self, amount: u64) {
         let repaid = amount.min(self.deficit);
         self.deficit -= repaid;
+        self.pnl_pool += repaid;
         self.insurance_balance += amount - repaid;
         self.close_only = self.deficit > 0;
     }
@@ -449,6 +456,7 @@ impl Market {
     pub fn absorb(&mut self, shortfall: u64) -> bool {
         let covered = shortfall.min(self.insurance_balance);
         self.insurance_balance -= covered;
+        self.pnl_pool += covered;
         self.deficit += shortfall - covered;
         let exhausted = self.deficit > 0 && !self.close_only;
         self.close_only = self.deficit > 0;
@@ -496,8 +504,8 @@ impl Market {
         trader: &mut TraderAccount,
         amount: u64,
     ) {
-        self.sync(oracle, now);
-        self.settle(trader);
+        let print = self.sync(oracle, now);
+        self.settle(trader, print.index);
         trader.collateral_usdc += amount;
         emit!(CollateralChanged {
             market_id: self.market_id,
@@ -516,10 +524,9 @@ impl Market {
         now: i64,
         trader: &mut TraderAccount,
         amount: u64,
-        vault: u64,
-    ) -> Result<u64> {
+    ) -> Result<()> {
         let print = self.sync(oracle, now);
-        self.settle(trader);
+        self.settle(trader, print.index);
         let exposed =
             trader.side != Side::Flat || venue.quote_of(&trader.owner, print.day).is_some();
         require!(print.fresh || !exposed, PerpError::StaleOraclePrint);
@@ -528,17 +535,16 @@ impl Market {
             amount > 0 && amount as i128 <= free,
             PerpError::WithdrawalLimitExceeded
         );
-        let paid = amount.min(vault);
-        trader.collateral_usdc -= paid;
+        trader.collateral_usdc -= amount;
         emit!(CollateralChanged {
             market_id: self.market_id,
             trader: trader.owner,
             is_deposit: false,
-            amount: paid,
+            amount,
             new_collateral: trader.collateral_usdc,
             ts: now,
         });
-        Ok(paid)
+        Ok(())
     }
 
     pub fn post_quote(
@@ -551,7 +557,7 @@ impl Market {
         (ask_price, ask_size): (u64, u64),
     ) -> Result<()> {
         let print = self.sync(oracle, now);
-        self.settle(trader);
+        self.settle(trader, print.index);
         require!(bid_size > 0 || ask_size > 0, PerpError::InvalidQuote);
         require!(
             bid_size == 0 || ask_size == 0 || bid_price < ask_price,
@@ -593,7 +599,7 @@ impl Market {
         signer: &Pubkey,
     ) -> Result<()> {
         let print = self.sync(oracle, now);
-        self.settle(trader);
+        self.settle(trader, print.index);
         let removable = *signer == trader.owner
             || venue.quote_of(&trader.owner, print.day).is_none()
             || free_with_quote(trader, venue, print, self.params.max_leverage) < 0;
@@ -601,6 +607,25 @@ impl Market {
         require!(venue.remove(&trader.owner), PerpError::QuoteNotFound);
         self.refresh_mark(venue, print.day);
         Ok(())
+    }
+
+    pub fn fill_taker(
+        &mut self,
+        taker: &mut TraderAccount,
+        fill: &Fill,
+        index: u64,
+        now: i64,
+    ) -> Result<()> {
+        let before = (worth(taker), Position::of(taker));
+        fill.position.store(taker, now);
+        let unpaid = self.book(taker, fill.realized_pnl, index);
+        require!(
+            unpaid == 0 && taker.collateral_usdc >= fill.fee,
+            PerpError::InsufficientCollateral
+        );
+        taker.collateral_usdc -= fill.fee;
+        self.collect(fill.fee);
+        check_leg(&self.params, index, before, taker)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -617,8 +642,8 @@ impl Market {
         reduce_only: bool,
     ) -> Result<Fill> {
         let print = self.sync(oracle, now);
-        self.settle(taker);
-        self.settle(maker);
+        self.settle(taker, print.index);
+        self.settle(maker, print.index);
         let params = self.params;
         let fill = compute_order(
             self,
@@ -631,21 +656,21 @@ impl Market {
             reduce_only,
         )?;
         require_keys_eq!(maker.owner, fill.maker, PerpError::WrongMaker);
+        require!(
+            free_with_quote(maker, venue, print, params.max_leverage) >= 0,
+            PerpError::InsufficientCollateral
+        );
 
         let delta = signed(side, size);
         let (taker_old, maker_old) = (Position::of(taker), Position::of(maker));
         let (maker_position, maker_pnl) = maker_old.fill(-delta, fill.price);
-        let maker_collateral = maker.collateral_usdc as i128 + maker_pnl;
+        maker_position.store(maker, now);
         require!(
-            maker_collateral >= 0 && free_with_quote(maker, venue, print, params.max_leverage) >= 0,
+            self.book(maker, maker_pnl, print.index) == 0,
             PerpError::InsufficientCollateral
         );
-
-        fill.position.store(taker, now);
-        taker.collateral_usdc = fill.collateral;
-        maker_position.store(maker, now);
-        maker.collateral_usdc = narrow(maker_collateral);
-        self.collect(fill.fee);
+        self.fill_taker(taker, &fill, print.index, now)?;
+        self.book(maker, 0, print.index);
         venue.consume(fill.slot, side, size, params.quote_floor());
         drop_unbacked_quote(venue, taker, print, params.max_leverage);
         drop_unbacked_quote(venue, maker, print, params.max_leverage);
@@ -698,36 +723,32 @@ impl Market {
         target: &mut TraderAccount,
     ) -> Result<()> {
         let print = self.sync(oracle, now);
-        self.settle(liquidator);
-        self.settle(target);
+        self.settle(liquidator, print.index);
+        self.settle(target, print.index);
         require_keys_neq!(target.owner, liquidator.owner, PerpError::NotLiquidatable);
         let params = self.params;
 
         let position = Position::of(target);
-        let left = equity(target.collateral_usdc as i128, position, print.index);
+        let left = equity(worth(target), position, print.index);
         require!(
             position.size != 0 && left < position.maintenance(print.index, params.maint_margin_bps),
             PerpError::NotLiquidatable
         );
         let reward =
             (position.notional(print.index) * LIQUIDATION_REWARD_BPS / BPS).min(left.max(0));
-        let shortfall = narrow((-left).max(0));
+        let side = target.side;
+        Position::default().store(target, now);
+        let shortfall = self.book(target, position.pnl(print.index) - reward, print.index);
+        let close_only_triggered = self.absorb(shortfall);
 
         let held = Position::of(liquidator);
         let (taken, pnl) = held.fill(position.size, print.index);
-        let collateral = liquidator.collateral_usdc as i128 + pnl + reward;
+        taken.store(liquidator, now);
         require!(
-            collateral >= 0
-                && free_collateral(collateral, taken, print.index, params.max_leverage) >= 0,
+            self.book(liquidator, pnl + reward, print.index) == 0
+                && free_collateral(liquidator, 0, taken, print.index, params.max_leverage) >= 0,
             PerpError::InsufficientCollateral
         );
-
-        let close_only_triggered = self.absorb(shortfall);
-        let side = target.side;
-        Position::default().store(target, now);
-        target.collateral_usdc = narrow(left.max(0) - reward);
-        taken.store(liquidator, now);
-        liquidator.collateral_usdc = narrow(collateral);
         venue.remove(&target.owner);
         drop_unbacked_quote(venue, liquidator, print, params.max_leverage);
         self.apply_open_interest(

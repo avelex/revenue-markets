@@ -412,7 +412,7 @@ test("the preview names the maker and the fill matches the preview", async () =>
   await refused([taker], order("place_order", taker, "Buy", 0.1, 30.1), "SlippageExceeded");
   await send([taker], order("place_order", taker, "Buy", 0.1, 30.2));
   const position = { size: lots(0.1), entry_price: pp(30.2) };
-  has(await read("TraderAccount", account(taker)), { side: "Long", ...position, collateral_usdc: usd(996.98) });
+  has(await read("TraderAccount", account(taker)), { side: "Long", ...position, collateral_usdc: usd(976.98), pending_usdc: usd(20) });
   has(await read("TraderAccount", account(maker)), { side: "Short", ...position, collateral_usdc: usd(5_000) });
   has(await read("Market", market), { open_interest: lots(0.1), insurance_balance: usd(103.02) });
 });
@@ -439,6 +439,18 @@ test("a print inside the guard settles funding in its own transaction", async ()
   await send([publisher], publish(publisher, secondDay, 240_000), settle);
   await refused([keeper], settle, "FundingAlreadySettled");
   has(await read("Market", market), { cum_funding: 480_000_000n, last_funding_day: BigInt(secondDay) });
+});
+
+test("a credit waits for the loss behind it and anyone can collect that loss", async () => {
+  const settle = (owner) => call(perp, "settle_trader", { ...book, trader: account(owner) });
+  await send([keeper], settle(maker));
+  has(await read("TraderAccount", account(maker)), { collateral_usdc: usd(5_020), pending_usdc: usd(28) });
+  await send([keeper], settle(taker));
+  has(await read("TraderAccount", account(taker)), { collateral_usdc: usd(28.98), pending_usdc: usd(620) });
+  await send([keeper], settle(maker));
+  has(await read("TraderAccount", account(maker)), { collateral_usdc: usd(5_048), pending_usdc: 0n });
+  has(await read("Market", market), { pnl_pool: usd(620) });
+  assert.equal(await tokens(book.vault), usd(10_800));
 });
 
 test("an unhealthy position is taken over and the rest stays with its owner", async () => {
@@ -475,7 +487,7 @@ test("everyone leaves and the vault holds exactly the insurance fund", async () 
   await send([maker], call(perp, "cancel_quote", { ...book, signer: maker.address, trader: account(maker) }));
   await send([maker], withdraw(maker, 5_688));
   await send([keeper], withdraw(keeper, 5_001.62));
-  has(await read("Market", market), { open_interest: 0n, deficit: 0n, close_only: false, insurance_balance: usd(105.4) });
+  has(await read("Market", market), { open_interest: 0n, deficit: 0n, pnl_pool: 0n, close_only: false, insurance_balance: usd(105.4) });
   assert.equal(await tokens(book.vault), usd(105.4));
 });
 

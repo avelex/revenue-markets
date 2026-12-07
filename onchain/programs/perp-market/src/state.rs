@@ -38,6 +38,7 @@ pub struct Market {
     pub usdc_vault: Pubkey,
     pub insurance_balance: u64,
     pub deficit: u64,
+    pub pnl_pool: u64,
     pub venue_state: Pubkey,
     pub mark_price: u64,
     pub mark_live: bool,
@@ -47,7 +48,7 @@ pub struct Market {
     pub last_funding_day: u32,
     pub cum_funding: i128,
     pub bump: u8,
-    pub reserved: [u64; 8],
+    pub reserved: [u64; 7],
 }
 
 #[derive(
@@ -81,13 +82,14 @@ pub struct TraderAccount {
     pub owner: Pubkey,
     pub market: Pubkey,
     pub collateral_usdc: u64,
+    pub pending_usdc: u64,
     pub side: Side,
     pub size: u64,
     pub entry_price: u64,
     pub last_cum_funding: i128,
     pub opened_at: i64,
     pub bump: u8,
-    pub reserved: [u64; 8],
+    pub reserved: [u64; 7],
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, InitSpace)]

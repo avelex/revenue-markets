@@ -57,10 +57,40 @@ Initial margin, maintenance margin and fees SHALL be computed from the exact not
 - **WHEN** 0.010001 contracts fill at a price of 0.0001 on a 2x market with a taker fee rate of 0.10%
 - **THEN** the initial margin is 0.000501 USDC and the fee is 0.000002 USDC
 
+### Requirement: Gains are paid from collected losses
+Each market SHALL keep a settlement pool. Realized losses, funding paid, the liquidation reward and what the insurance fund pays for a shortfall SHALL go into the pool. A realized gain, funding received and a liquidation reward SHALL be added to the trader's pending balance and SHALL become collateral only as far as the pool holds USDC. A pending balance SHALL count toward equity and SHALL NOT be withdrawable or count toward initial margin.
+
+#### Scenario: Winner closes before the loser has paid
+- **WHEN** on a 5x market a long of 1 contract entered at 1.00 is closed at 1.25 against a new buyer, and the short on the other side has not been settled since the print
+- **THEN** the $250 gain is pending and the trader can withdraw no more than their collateral
+
+#### Scenario: Loss is collected
+- **WHEN** the short's account is settled, its $200 of collateral goes into the pool, and the winner's account is settled
+- **THEN** $200 of the gain becomes collateral and $50 stays pending
+
+#### Scenario: Trader who did not trade
+- **WHEN** a trader with collateral and no position requests a withdrawal while another trader's gain is pending
+- **THEN** the withdrawal is paid in full
+
+### Requirement: An open loss is collected when the account is settled
+Every instruction that names a trader's account SHALL first settle it: USDC equal to the position's unrealized loss at the index SHALL move from collateral into the settlement pool and into the trader's pending balance, as far as the collateral allows. Only pending balance above that loss SHALL be released. Settling SHALL NOT change the trader's equity, withdrawal limit or margin. Anyone SHALL be able to settle any account.
+
+#### Scenario: Loss at the index moves to the pool
+- **WHEN** a trader has $12,000 of collateral and a 10-contract long entered at 1.85 on a 2x market, the index is 1.80 and the account is settled
+- **THEN** the trader has $11,500 of collateral and $500 pending, and can still withdraw at most $2,250
+
+#### Scenario: Index comes back
+- **WHEN** the index returns to 1.85, the pool holds $500 and the account is settled
+- **THEN** the $500 is collateral again
+
+#### Scenario: Anyone settles an account
+- **WHEN** a signer who is not the owner settles the account of a trader with an unrealized loss
+- **THEN** the loss moves to the pool and the trader's equity is unchanged
+
 ## MODIFIED Requirements
 
 ### Requirement: Quotes are backed by collateral
-A quote SHALL be accepted only if the initial margin rule holds for the trader in three cases: as the position stands, after the bid fills in full, and after the ask fills in full, counting in each case the profit or loss the fill would realize. An order SHALL fill against a quote only while the quote meets this rule, and anyone SHALL be able to remove a quote that no longer meets it. A quote that stops meeting it because its owner's position changed SHALL be removed in the same transaction.
+A quote SHALL be accepted only if the initial margin rule holds for the trader in three cases: as the position stands, after the bid fills in full, and after the ask fills in full, counting what the fill would realize as pending balance. An order SHALL fill against a quote only while the quote meets this rule, and anyone SHALL be able to remove a quote that no longer meets it. A quote that stops meeting it because its owner's position changed SHALL be removed in the same transaction.
 
 #### Scenario: Quote larger than the collateral supports
 - **WHEN** a flat trader with $10,000 of collateral on a 2x market posts a bid of 10 contracts at 31.00
@@ -116,8 +146,8 @@ When a shortfall exceeds the insurance fund, the market SHALL record the uncover
 - **THEN** the insurance fund is emptied, $150 is recorded as uncovered and the market becomes close-only
 
 #### Scenario: Payout exceeds what the market holds
-- **WHEN** a trader in a close-only market closes with $1,000 owed and the market holds $800
-- **THEN** the trader receives $800
+- **WHEN** a trader in a close-only market closes with a gain of $1,000 and the settlement pool holds $800
+- **THEN** $800 becomes collateral the trader can withdraw and $200 stays pending until the uncovered part is repaid
 
 #### Scenario: Admin adds less than the uncovered part
 - **WHEN** $150 is uncovered and the admin adds $1
@@ -126,6 +156,10 @@ When a shortfall exceeds the insurance fund, the market SHALL record the uncover
 #### Scenario: Admin refills the fund
 - **WHEN** $149 is uncovered and the admin adds $200
 - **THEN** nothing is uncovered, the insurance fund holds $51 and orders that open or increase a position are accepted again
+
+#### Scenario: Repayment reaches the waiting gain
+- **WHEN** $200 of a trader's gain is pending because $200 is uncovered, and the admin adds $200
+- **THEN** the $200 goes into the settlement pool and becomes the trader's collateral when the account is settled
 
 ### Requirement: Stale print guard
 When the latest print is older than the market's maximum print age, the market SHALL reject orders that open or increase a position and collateral withdrawals by a trader who has a position or a quote. It SHALL still accept orders that reduce or close a position, withdrawals by a trader with no position and no quote, and liquidations. Withdrawals SHALL be accepted again once a print within the maximum age exists.
