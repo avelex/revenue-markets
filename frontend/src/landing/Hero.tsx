@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 import { HERO } from "../config";
 import { Fail } from "../components/Fail";
@@ -52,34 +51,14 @@ function Tape({ print }: { print: Print }) {
   );
 }
 
-// The headline ripples under the pointer (taste-skill moment liquid-type, loaded from public/assets).
-function useLiquidType() {
-  const ref = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    let destroy: (() => void) | undefined, live = true;
-    (window as unknown as { __momentsManual?: boolean }).__momentsManual = true;
-    // an absolute URL, so the dev server serves the public file as is instead of refusing it as a source import
-    const src = new URL("/assets/moments/moments.js", location.origin).href;
-    import(/* @vite-ignore */ src)
-      .then((m: { mount: (el: Element) => Promise<{ destroy?: () => void } | null> }) => m.mount(el))
-      .then(h => { if (live) destroy = h?.destroy; else h?.destroy?.(); })
-      .catch(() => {});
-    return () => { live = false; destroy?.(); };
-  }, []);
-  return ref;
-}
-
 export function Hero({ print }: { print: Loaded<Print> }) {
-  const h1 = useLiquidType();
   return (
     <section id="hero" className="hero" data-enter>
       <ContourGround />
       <div className="wrap hero-shell">
         <div className="hero-copy hero-text">
           <p className="hero-eyebrow">Perpetual markets on Solana sector revenue</p>
-          <h1 ref={h1} className="mo-lt__type" data-moment="liquid-type">Solana revenue, unlocked for trading</h1>
+          <h1>Solana revenue, unlocked for trading</h1>
           <p className="lead">Protocol cash flows become daily sector indexes, perpetual markets, and an on-chain revenue oracle.</p>
           <div className="actions">
             <Link className="btn-primary" to="/trade">Start trading</Link>

@@ -450,11 +450,10 @@ header nav a[aria-current] { color: var(--ink); text-decoration: underline; }
 
 .hero-copy .actions { justify-content: center; }
 
-/* the hero enters once: the words rise */
-html.m-enter #hero[data-enter] .hero-copy > * {
+/* the hero enters once: the words around the headline rise; the headline stands from the first paint */
+html.m-enter #hero[data-enter] .hero-copy > :not(h1) {
   animation: rise 620ms var(--ease-out) both;
 }
-html.m-enter #hero[data-enter] .hero-copy > :nth-child(2) { animation-delay: 60ms; }
 html.m-enter #hero[data-enter] .hero-copy > :nth-child(3) { animation-delay: 120ms; }
 html.m-enter #hero[data-enter] .hero-copy > :nth-child(4) { animation-delay: 180ms; }
 
