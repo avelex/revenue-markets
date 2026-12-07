@@ -19,14 +19,32 @@ export type Tx = [sig: string, mint: string, raw: string];
 
 export type Loaded<T> = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; data: T };
 
-export const text = async (path: string) => {
-  const r = await fetch(path);
+export const text = async (path: string, init?: RequestInit) => {
+  const r = await fetch(path, init);
   if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
   return r.text();
 };
-export const json = async <T>(path: string): Promise<T> => JSON.parse(await text(path));
+export const json = async <T>(path: string, init?: RequestInit): Promise<T> => JSON.parse(await text(path, init));
 export const jsonl = async <T>(path: string): Promise<T[]> =>
   (await text(path)).split("\n").filter(Boolean).map(l => JSON.parse(l));
+
+/** Rejects with the sentence a visitor reads; the technical cause goes to the console. */
+export const named = <T,>(p: Promise<T>, what: string) =>
+  p.catch((e: Error) => { console.error(e); throw new Error(`${what} could not be loaded.`); });
+
+let latest: Promise<Print> | undefined;
+/** The daily index of the data day that /data/latest.json names. Loaded once per page load; the pointer is
+ *  revalidated because it is the one file whose content changes under a fixed address. */
+export function latestPrint() {
+  latest ??= named((async () => {
+    const { data_day } = await json<{ data_day: string }>("/data/latest.json", { cache: "no-cache" });
+    const print = await json<Print>(`/data/${data_day}/index.json`);
+    if (print.data_day !== data_day) throw new Error(`/data/${data_day}/index.json states data day ${print.data_day}`);
+    return print;
+  })(), "The daily index");
+  latest.catch(() => {});
+  return latest;
+}
 
 const cache = new Map<string, Promise<Row[]>>();
 export function rowsOf(day: string) {

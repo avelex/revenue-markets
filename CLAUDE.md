@@ -34,6 +34,7 @@ python3 indexer/rows.py --check-texts   # published Dune query texts still match
 python3 indexer/rows.py 2026-11-30 [protocol id ...]   # writes data/<day>/rows.jsonl and data/<day>/tx/<id>.jsonl
 python3 indexer/index.py 2026-11-30                    # writes data/<day>/index.json
 python3 indexer/index.py --check 2026-11-30            # recompute index, window revenue and root from the records and compare; offline
+python3 indexer/index.py --latest 2026-11-30           # point data/latest.json at that day after --check passes; never moves it back
 ```
 
 `rows.py <day>`, `ranges.py` and `verify.py` run Dune queries and spend credits; `DUNE_API_KEY` comes from the environment or `.env`. Do not run them to "check something". The `--test` forms and `merkle.py` are offline.
@@ -54,6 +55,7 @@ Each data day, after `index.py`, in this order (devnet by default; `REM_RPC`, `R
 python3 indexer/index.py --check <day>
 REM_DAY=<day> pnpm --dir frontend ops:publish   # publish_print with onchain/.keys/publisher.json; skips a day already on-chain
 pnpm --dir frontend ops:keep                    # settle_funding in every market, then the quotes of maker-a.json and maker-b.json
+python3 indexer/index.py --latest <day>         # the page shows that day from its next load
 ```
 
 Both send devnet transactions; do not run them to "check something" (`REM_DRY_RUN=1` sends nothing). They never create a key and never take the admin key.
@@ -84,7 +86,7 @@ Rules that are not visible from one file:
 - **`SECTORS` in `registry/check.py` is append-only.** Its order is the tie-break of index rounding and the order of the print.
 - **Index values are integers in units of 0.0001 percentage point** (313508 is 31.35 pp) and the sectors sum to 1,000,000.
 - **The window is 14 days.** `WINDOW` exists in both `indexer/index.py` and `frontend/src/config.ts`.
-- **The page shows one fixed data day**: `DAY` in `frontend/src/config.ts`. Publishing a later day means changing that constant.
+- **The page shows the day `data/latest.json` names**, read before the index file (`latestPrint()` in `lib/data.ts`); no day is built into the page. `index.py --latest <day>` moves the pointer. `localnet.test.ts` keeps its own fixed day.
 
 ### Frontend
 

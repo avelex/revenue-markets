@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { createKeyPairSignerFromBytes, createSolanaRpc, generateKeyPairSigner, type KeyPairSigner } from "@solana/kit";
 import { describe, test } from "vitest";
-import { DAY } from "../../config";
 import { bootstrap, keypairBytes, postQuotes, transferSol, type IndexFile } from "./bootstrap";
 
 // Devnet seed, run once by the owner after the deploy (design decision 9). Spends devnet SOL of the deployer.
@@ -29,7 +28,9 @@ async function key(name: string): Promise<KeyPairSigner> {
 describe.skipIf(!process.env.REM_SEED)("devnet seed", () => {
   test("seed", { timeout: 900_000 }, async () => {
     const rpc = createSolanaRpc(RPC);
-    const index = JSON.parse(readFileSync(new URL(`../../../../data/${DAY}/index.json`, import.meta.url), "utf8")) as IndexFile;
+    const data = new URL("../../../../data/", import.meta.url);
+    const day = (JSON.parse(readFileSync(new URL("latest.json", data), "utf8")) as { data_day: string }).data_day;
+    const index = JSON.parse(readFileSync(new URL(`${day}/index.json`, data), "utf8")) as IndexFile;
     mkdirSync(KEYS, { recursive: true });
     const admin = await createKeyPairSignerFromBytes(keypairBytes(readFileSync(DEPLOYER, "utf8")));
     const [publisher, mint, makerA, makerB] = await Promise.all(NAMES.map(key));

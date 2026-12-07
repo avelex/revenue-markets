@@ -3,6 +3,8 @@
 python3 indexer/index.py 2026-11-30    index, root, statistic and listing table for a data day, into data/<day>/index.json
 python3 indexer/index.py --check 2026-11-30    recompute index, window revenue and root from the records and
                                               compare with data/<day>/index.json; offline, writes nothing
+python3 indexer/index.py --latest 2026-11-30   point data/latest.json at that day after the check passes;
+                                              refuses a day earlier than the pointer
 python3 indexer/index.py --test
 """
 import json
@@ -124,6 +126,16 @@ def demo():
         assert check("2026-11-29", data, entries) == ["data_day differs: file 2026-11-28, directory 2026-11-29"]
         (data / "2026-11-29/index.json").write_text(json.dumps(made))
         assert check("2026-11-29", data, entries) == []
+        pointer = data / "latest.json"
+        pointer.write_text('{"data_day": "2026-11-28"}\n')
+        assert latest("2026-11-29", data, entries) == []                            # later day
+        assert json.loads(pointer.read_text()) == {"data_day": "2026-11-29"}
+        assert latest("2026-11-29", data, entries) == []                            # same day, nothing written
+        assert latest("2026-11-28", data, entries) == ["2026-11-28 is earlier than the pointer 2026-11-29"]
+        assert latest("2026-11-29/..", data, entries) == ["not a day: 2026-11-29/.."]
+        pointer.write_text('{"data_day": "2026-11-28"}\n')
+        assert latest("2026-11-30", data, entries) == ["no index file " + str(data / "2026-11-30/index.json")]
+        assert json.loads(pointer.read_text()) == {"data_day": "2026-11-28"}
         f = data / "2026-11-20/rows.jsonl"
         f.write_text(f.read_text().replace('"revenue_usd":"3"', '"revenue_usd":"3 "', 1))    # one byte, same value
         assert [x.split(":")[0] for x in check("2026-11-29", data, entries)] == ["root differs"]
@@ -193,6 +205,26 @@ def check(end, data=ROOT / "data", entries=None):
     return out
 
 
+def latest(day, data=ROOT / "data", entries=None):
+    """Point data/latest.json at `day` once its index file equals the records. What stopped it; empty when the
+    pointer names `day` afterwards. Never moves the pointer back and writes nothing for the day it already names."""
+    try:
+        if date.fromisoformat(day).isoformat() != day:
+            raise ValueError
+    except ValueError:
+        return [f"not a day: {day}"]
+    path = data / "latest.json"
+    current = json.loads(path.read_text())["data_day"] if path.exists() else None
+    if current and day < current:
+        return [f"{day} is earlier than the pointer {current}"]
+    if day == current:
+        return []
+    problems = check(day, data, entries)
+    if not problems:
+        path.write_text(json.dumps({"data_day": day}) + "\n")
+    return problems
+
+
 def build(end):
     entries = json.loads((ROOT / "registry/protocols.json").read_text())
     sector, rows = {e["id"]: e["sector"] for e in entries}, own_rows()
@@ -230,6 +262,10 @@ if __name__ == "__main__":
     elif sys.argv[1] == "--check":
         problems = check(sys.argv[2])
         print("\n".join(problems) or f"{sys.argv[2]}: index, window revenue and root match the records")
+        sys.exit(1 if problems else 0)
+    elif sys.argv[1] == "--latest":
+        problems = latest(sys.argv[2])
+        print("\n".join(problems) or f"data/latest.json names {sys.argv[2]}")
         sys.exit(1 if problems else 0)
     else:
         o = build(sys.argv[1])

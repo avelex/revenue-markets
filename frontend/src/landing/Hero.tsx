@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Link } from "react-router";
-import { DAY, HERO } from "../config";
+import { HERO } from "../config";
 import { Fail } from "../components/Fail";
 import { ContourGround } from "../components/ContourGround";
 import { SectorIcon } from "../components/SectorIcon";
@@ -90,9 +90,9 @@ export function Hero({ print }: { print: Loaded<Print> }) {
           {print.status === "loading" ? (
             <>
               <div className="tape-head">
-                <div className="value"><span className="skel skel-inline" style={{ width: 96, height: 16 }} /></div>
+                <div className="value"><span className="skel skel-inline" style={{ width: 145, height: 16 }} /></div>
                 <span className="tape-origin"><SolanaLogo /><span>revenue markets</span></span>
-                <span className="day">{`Data day ${DAY}`}</span>
+                <span className="day"><span className="skel skel-inline" style={{ width: "19ch", height: "1em" }} /></span>
               </div>
               <ul className="tape" aria-hidden="true">
                 {Array.from({ length: 11 }, (_, i) => (

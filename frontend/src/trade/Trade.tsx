@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useSearchParams } from "react-router";
-import { DAY, explorerTx, TRADE_MODE } from "../config";
+import { explorerTx, TRADE_MODE } from "../config";
 import { Fail } from "../components/Fail";
 import { SectorSprite } from "../components/SectorIcon";
-import { json, useLoaded, type Board, type Print, type Protocol } from "../lib/data";
+import { json, latestPrint, named, useLoaded, type Board, type Print, type Protocol } from "../lib/data";
 import { short, usd } from "../lib/format";
 import { CollateralDialog } from "./CollateralDialog";
 import type { OrderQuoteResult, TradeClient } from "./contract";
@@ -20,8 +20,8 @@ import { useWallet, WalletProvider } from "./wallet";
 
 let boardLoad: Promise<Board> | undefined;
 function loadBoard() {
-  const registry = json<Protocol[]>("/registry/protocols.json");
-  const print = json<Print>(`/data/${DAY}/index.json`);
+  const registry = named(json<Protocol[]>("/registry/protocols.json"), "The protocol list");
+  const print = latestPrint();
   const board = Promise.all([print, registry]);
   for (const p of [registry, print, board]) p.catch(() => {});
   return board;
@@ -464,7 +464,7 @@ function TradePage({ mode }: { mode: TradeMode }) {
         {board.status === "error" && (
           <div className="tr-error-box">
             <h2>Daily index unavailable</h2>
-            <Fail message={`The daily index of ${DAY} could not be loaded (${board.message}).`} />
+            <Fail message={board.message} />
             <p className="muted small">
               The trading page reads sector indexes directly from the published files and does not show fallback prices.
             </p>

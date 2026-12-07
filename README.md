@@ -437,7 +437,7 @@ python3 indexer/rows.py 2026-11-30        # revenue records of one day (runs Dun
 python3 indexer/index.py 2026-11-30       # index, Merkle root and statistic for a data day
 ```
 
-`rows.py <day>` needs `DUNE_API_KEY` in the environment or in `.env` and spends Dune credits: one day of 59 protocols measured 60 to 71 credits and takes about 16 minutes. It writes only the records that do not exist yet, so an interrupted run can be started again. The page shows one fixed data day, `DAY` in `frontend/src/config.ts`; publishing a later day means changing that constant.
+`rows.py <day>` needs `DUNE_API_KEY` in the environment or in `.env` and spends Dune credits: one day of 59 protocols measured 60 to 71 credits and takes about 16 minutes. It writes only the records that do not exist yet, so an interrupted run can be started again. The page shows the data day that `data/latest.json` names and holds no day of its own; `python3 indexer/index.py --latest <day>` moves that pointer once the day's index file equals its records, and never to an earlier day.
 
 ### The programs
 
@@ -467,6 +467,7 @@ python3 indexer/index.py --check 2026-12-01                        # index, wind
 REM_DAY=2026-12-01 REM_DRY_RUN=1 pnpm --dir frontend ops:publish   # what would be sent; sends nothing
 REM_DAY=2026-12-01 pnpm --dir frontend ops:publish                 # publish_print, signed by the publisher key
 pnpm --dir frontend ops:keep                                       # settle_funding in every market, then both makers' quotes
+python3 indexer/index.py --latest 2026-12-01                       # the page shows the new day from its next load
 ```
 
 `ops:publish` sends nothing when the day is already the latest print. It refuses an earlier day, and a day in which a guarded sector moves more than 30%, naming the sector with both values; publishing past the move limit is an admin override that neither command can do. `ops:keep` settles funding and posts the makers' quotes around the indexes of the latest print. A market that fails does not stop the others; the command names it and exits non-zero. Run `ops:keep` after every print: a market that nobody touches between two prints loses a funding period.
