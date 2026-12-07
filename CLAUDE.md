@@ -92,7 +92,7 @@ frontend/                 reads those files with fetch; on /trade in Devnet mode
 Rules that are not visible from one file:
 
 - **Rows are frozen.** A line of `rows.jsonl` is, byte for byte, a leaf of the Merkle tree. A row that exists is never rewritten, and reformatting the file changes the root.
-- **A rule's identity is the hash of the text Dune returns**, not of the local `.sql` file. After the first print a changed rule is a new rule with its own query and `effective_from`; `publish.py --before-launch` is the only in-place rewrite.
+- **A rule's identity is the hash of the text Dune returns**, not of the local `.sql` file. After the first print a changed rule is a new rule with its own query and `effective_from` (`publish.py --new-rule <id> <day>`, refused for a day that already has a row of the protocol); `publish.py --before-launch` is the only in-place rewrite.
 - **`SECTORS` in `registry/check.py` is append-only.** Its order is the tie-break of index rounding and the order of the print.
 - **Index values are integers in units of 0.0001 percentage point** (313508 is 31.35 pp) and the sectors sum to 1,000,000.
 - **The order of a data day is fixed** (`STEPS` in `indexer/daily.py`): records, index, check, push of `data/<day>`, print, pointer, push of the pointer, keeper. Records are public before the print; the page moves only after it.
