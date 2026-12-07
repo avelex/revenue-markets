@@ -526,6 +526,21 @@ A day that cannot be finished blocks the days after it, because prints are publi
 - **Devnet state is a seed.** Two makers run by the project quote every market, and the maximum print age is 30 days. Funding has been settled only with no open interest, and liquidation has not run on devnet.
 - **Not audited**, and liquidation in the programs has no automated test yet.
 
+### Known errors in published records
+
+Records and prints are not rewritten. A record known to be wrong stays as published and is listed here.
+
+**Axiom (6049), 2026-12-03 to 2026-12-06.** On 2026-12-03 Axiom moved 7,982 SOL from its two cashback wallets to a third, `AxiomRM2kX8uUAw3R5ZqKvvgnkN8uwvTTZw5BvYNs5uY`, in two transfers: 7,211.76 SOL from `AxiomRXZ…` and 770.24 SOL from `AxiomRYA…` ([Dune query 9258316](https://dune.com/queries/9258316)). The first rule (query 9232001) knew only the two wallets. It counted the move as cashback paid to users, and from that day it did not deduct the cashback that the third wallet pays.
+
+| Data day | Our record, USD | DefiLlama, USD |
+|---|---:|---:|
+| 2026-12-03 | -334,783 | 169,955 |
+| 2026-12-04 | 231,406 | 120,652 |
+| 2026-12-05 | 229,552 | 144,830 |
+| 2026-12-06 | 224,472 | not published on 2026-12-07 |
+
+The print of 2026-12-03 is on-chain with an `APPS` index of 27.08 (270829). With DefiLlama's figure for Axiom's 2026-12-03, the index would be 28.22 (282189). While 2026-12-03 is in the window (data days up to 2026-12-16), `APPS` reads about 1.1 percentage points low. The overstated days that follow offset part of this. The second rule ([query 9258349](https://dune.com/queries/9258349)) adds the third wallet and is in force from 2026-12-07, the first day without a record.
+
 ## Glossary
 
 | Term | Meaning |
