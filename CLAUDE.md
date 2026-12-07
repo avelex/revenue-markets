@@ -33,6 +33,7 @@ python3 indexer/merkle.py            # self-check
 python3 indexer/rows.py --check-texts   # published Dune query texts still match their rule hashes
 python3 indexer/rows.py 2026-11-30 [protocol id ...]   # writes data/<day>/rows.jsonl and data/<day>/tx/<id>.jsonl
 python3 indexer/index.py 2026-11-30                    # writes data/<day>/index.json
+python3 indexer/index.py --check 2026-11-30            # recompute index, window revenue and root from the records and compare; offline
 ```
 
 `rows.py <day>`, `ranges.py` and `verify.py` run Dune queries and spend credits; `DUNE_API_KEY` comes from the environment or `.env`. Do not run them to "check something". The `--test` forms and `merkle.py` are offline.
@@ -44,8 +45,18 @@ cargo check --manifest-path onchain/Cargo.toml   # type-check both programs, no 
 cd onchain && anchor build                       # target/deploy/*.so and target/idl/*.json
 pnpm --dir frontend gen:chain                    # after anchor build: program clients from target/idl into frontend/src/trade/chain/generated
 cd onchain && anchor localnet --skip-build       # local validator with both programs, on 127.0.0.1:8899
-REM_LOCALNET=1 pnpm --dir frontend exec vitest run src/trade/chain/localnet.test.ts   # bootstrap it, then deposit, quote, open, reduce, close, withdraw
+REM_LOCALNET=1 pnpm --dir frontend exec vitest run src/trade/chain/localnet.test.ts   # bootstrap it, then deposit, quote, open, reduce, close, withdraw, then a second print, keeper and funding
 ```
+
+Each data day, after `index.py`, in this order (devnet by default; `REM_RPC`, `REM_KEYS`, `REM_DRY_RUN=1`):
+
+```sh
+python3 indexer/index.py --check <day>
+REM_DAY=<day> pnpm --dir frontend ops:publish   # publish_print with onchain/.keys/publisher.json; skips a day already on-chain
+pnpm --dir frontend ops:keep                    # settle_funding in every market, then the quotes of maker-a.json and maker-b.json
+```
+
+Both send devnet transactions; do not run them to "check something" (`REM_DRY_RUN=1` sends nothing). They never create a key and never take the admin key.
 
 The local scenario needs a fresh validator: it creates the oracle and the markets, which exist once per cluster. Restart `anchor localnet` before running it again. Without `REM_LOCALNET`, `pnpm --dir frontend test` skips it and makes no network request. `src/trade/chain/seed.test.ts` (`REM_SEED=devnet`) runs the same bootstrap once against devnet and spends the deployer's devnet SOL.
 

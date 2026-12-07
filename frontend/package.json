@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "gen:chain": "node scripts/gen-chain.mjs"
+    "gen:chain": "node scripts/gen-chain.mjs",
+    "ops:publish": "REM_OPS=publish vitest run --silent=false src/trade/chain/operate.test.ts",
+    "ops:keep": "REM_OPS=keep vitest run --silent=false src/trade/chain/operate.test.ts"
   },
   "dependencies": {
     "@solana-program/token": "^0.18.0",

@@ -1,10 +1,13 @@
 """Sector indexes, weekly move statistic and listing rule (specs: sector-index, perp-market).
 
 python3 indexer/index.py 2026-11-30    index, root, statistic and listing table for a data day, into data/<day>/index.json
+python3 indexer/index.py --check 2026-11-30    recompute index, window revenue and root from the records and
+                                              compare with data/<day>/index.json; offline, writes nothing
 python3 indexer/index.py --test
 """
 import json
 import sys
+import tempfile
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -105,13 +108,32 @@ def demo():
     assert max_leverage(Decimal("0.15")) == 2 and max_leverage(Decimal("0.57")) == 1
     assert max_leverage(Decimal("1.04")) is None and max_leverage(None) is None
     assert max_leverage(Decimal("0.475")) == 1                               # 0.95 is not below 95%
+    # the index file check, on a temporary data directory of two protocols
+    entries = [{"id": "a", "sector": "DEX", "effective_from": "2026-01-01"}, {"id": "b", "sector": "MEV", "effective_from": "2026-01-01"}]
+    with tempfile.TemporaryDirectory() as tmp:
+        data = Path(tmp)
+        for d in days_back("2026-11-29", WINDOW):
+            (data / d).mkdir()
+            (data / d / "rows.jsonl").write_text("".join(
+                json.dumps({"day": d, "protocol": e["id"], "sector": e["sector"], "revenue_usd": "3", "missing": False},
+                           separators=(",", ":")) + "\n" for e in entries))
+        assert check("2026-11-29", data, entries) == ["no index file " + str(data / "2026-11-29/index.json")]
+        index, revenue, r = from_records("2026-11-29", own_rows(data), entries, data)
+        made = {"data_day": "2026-11-29", "index": index, "root": r, "window_revenue": {p: str(x) for p, x in revenue.items()}}
+        (data / "2026-11-29/index.json").write_text(json.dumps(made | {"data_day": "2026-11-28"}))
+        assert check("2026-11-29", data, entries) == ["data_day differs: file 2026-11-28, directory 2026-11-29"]
+        (data / "2026-11-29/index.json").write_text(json.dumps(made))
+        assert check("2026-11-29", data, entries) == []
+        f = data / "2026-11-20/rows.jsonl"
+        f.write_text(f.read_text().replace('"revenue_usd":"3"', '"revenue_usd":"3 "', 1))    # one byte, same value
+        assert [x.split(":")[0] for x in check("2026-11-29", data, entries)] == ["root differs"]
     print("index: all checks passed")
 
 
-def own_rows():
+def own_rows(data=ROOT / "data"):
     """{day: [(row, bytes)]} of every day that has a row file."""
     return {p.parent.name: [(json.loads(l), l.encode()) for l in p.read_text().splitlines()]
-            for p in sorted((ROOT / "data").glob("*/rows.jsonl"))}
+            for p in sorted(data.glob("*/rows.jsonl"))}
 
 
 def external(entries):
@@ -139,12 +161,42 @@ def index_from_rows(end, rows, entries, base=None):
     return published(sector_totals(revenue, sector)), revenue
 
 
+def from_records(end, rows, entries, data=ROOT / "data"):
+    """Index, window revenue and Merkle root of a data day from own rows, the earlier index file setting the tolerance base.
+    Index is None when a day is absent or the missing rows exceed the tolerance."""
+    earlier = [p.parent.name for p in data.glob("*/index.json") if p.parent.name < end]
+    base = index_from_rows(max(earlier), rows, entries)[1] if earlier else None
+    index, revenue = index_from_rows(end, rows, entries, base)
+    if index is None:
+        return None, revenue, None
+    window = [(r["day"], r["protocol"], b) for d in days_back(end, WINDOW) for r, b in rows[d]]
+    return index, revenue, root(window).hex()
+
+
+def check(end, data=ROOT / "data", entries=None):
+    """What differs between data/<end>/index.json and the records it was built from; empty when index, window
+    revenue and root are equal. Makes no network request and writes nothing."""
+    path = data / end / "index.json"
+    if not path.exists():
+        return [f"no index file {path}"]
+    entries = entries or json.loads((ROOT / "registry/protocols.json").read_text())
+    index, revenue, r = from_records(end, own_rows(data), entries, data)
+    if index is None:
+        return [f"no index for {end} from the records: a day is absent or the missing rows exceed the tolerance"]
+    have = json.loads(path.read_text())
+    out = [f"data_day differs: file {have.get('data_day')}, directory {end}"] if have.get("data_day") != end else []
+    out += [f"root differs: file {have.get('root')}, records {r}"] if have.get("root") != r else []
+    for name, want in (("index", index), ("window_revenue", {p: str(x) for p, x in sorted(revenue.items())})):
+        got = have.get(name) or {}
+        out += [f"{name} {k} differs: file {got.get(k)}, records {want.get(k)}"
+                for k in sorted(set(got) | set(want)) if got.get(k) != want.get(k)]
+    return out
+
+
 def build(end):
     entries = json.loads((ROOT / "registry/protocols.json").read_text())
     sector, rows = {e["id"]: e["sector"] for e in entries}, own_rows()
-    earlier = [p.parent.name for p in (ROOT / "data").glob("*/index.json") if p.parent.name < end]
-    base = index_from_rows(max(earlier), rows, entries)[1] if earlier else None
-    index, revenue = index_from_rows(end, rows, entries, base)
+    index, revenue, merkle_root = from_records(end, rows, entries)
     if index is None:
         raise SystemExit(f"no index for {end}: a day is absent or the missing rows exceed the tolerance")
     by_day = {}
@@ -159,9 +211,8 @@ def build(end):
         series[d] = mine or published(sector_totals(window_revenue(ext, d), sector))
     ext = [r for x in days_back(end, WINDOW) for r in by_day.get(x, [])]
     stat = weekly_move({d: s for d, s in series.items() if s}, end)
-    window = [(r["day"], r["protocol"], b) for d in days_back(end, WINDOW) for r, b in rows[d]]
     out = {
-        "data_day": end, "index": index, "root": root(window).hex(), "rows": len(window),
+        "data_day": end, "index": index, "root": merkle_root, "rows": sum(len(rows[d]) for d in days_back(end, WINDOW)),
         "missing": sorted({r["protocol"] for d in days_back(end, WINDOW) for r, _ in rows[d] if r["missing"]}),
         "window_revenue": {p: str(x) for p, x in sorted(revenue.items())},
         "external_index": published(sector_totals(window_revenue(ext, end), sector)),
@@ -176,6 +227,10 @@ def build(end):
 if __name__ == "__main__":
     if sys.argv[1] == "--test":
         demo()
+    elif sys.argv[1] == "--check":
+        problems = check(sys.argv[2])
+        print("\n".join(problems) or f"{sys.argv[2]}: index, window revenue and root match the records")
+        sys.exit(1 if problems else 0)
     else:
         o = build(sys.argv[1])
         print(o["data_day"], "root", o["root"], o["rows"], "rows, sum", sum(o["index"].values()), "missing", o["missing"])

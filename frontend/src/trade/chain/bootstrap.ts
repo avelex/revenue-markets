@@ -27,7 +27,7 @@ import {
 import { MARKET_IDS } from "../../config";
 import type { TransactionSender } from "../contract";
 import { MARKET_CONFIGS } from "../markets";
-import type { SectorId } from "../types";
+import type { MarketConfig, SectorId } from "../types";
 import {
   findConfigPda as findOracleConfigPda,
   findPrintPda,
@@ -57,7 +57,7 @@ type R = Rpc<SolanaRpcApi>;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 /** Retries a request the endpoint refused for its rate limit (HTTP 429), with backoff. Public devnet does. */
-async function call<T>(request: () => Promise<T>): Promise<T> {
+export async function call<T>(request: () => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await request();
@@ -141,12 +141,12 @@ export async function mintUsdc(rpc: R, admin: KeyPairSigner, mint: Address, owne
   ]);
 }
 
-function indexesOf(file: IndexFile): number[] {
+export function indexesOf(file: IndexFile): number[] {
   const slots = SECTOR_SLOTS.map(s => file.index[s] ?? 0);
   return [...slots, ...new Array(32 - slots.length).fill(0)];
 }
 
-const hex = (s: string) => Uint8Array.from(s.match(/../g)!.map(b => parseInt(b, 16)));
+export const hex = (s: string) => Uint8Array.from(s.match(/../g)!.map(b => parseInt(b, 16)));
 
 /** Index of a market in 1e-4 pp from the index file: its sector's value. */
 function indexOf(file: IndexFile, id: SectorId): bigint {
@@ -159,26 +159,30 @@ function backing(size: number, ask: bigint, maxLeverage: number): number {
   return Math.ceil((size * Number(ask)) / 10 / maxLeverage) * 2 + 1000;
 }
 
+/** Two-sided quote of maker `i` around a market's daily index: maker 0 tight and small, maker 1 wide and large. */
+export function quoteOf(file: IndexFile, cfg: MarketConfig, i: number) {
+  const index = indexOf(file, cfg.id);
+  const spreadBps = BigInt(50 * (i + 1)); // 0.5%, 1.0%
+  const steps = cfg.ladderSteps;
+  const size = BigInt(Math.round((i === 0 ? steps[Math.floor(steps.length / 2)] : steps[steps.length - 1]) * 1e6));
+  return {
+    bidPrice: (index * (10_000n - spreadBps)) / 10_000n,
+    bidSize: size,
+    askPrice: (index * (10_000n + spreadBps)) / 10_000n,
+    askSize: size,
+  };
+}
+
+/** The `post_quote` instruction of maker `i` in one market. */
+export async function quoteInstruction(maker: KeyPairSigner, i: number, file: IndexFile, cfg: MarketConfig) {
+  const [market] = await findMarketPda({ marketId: MARKET_IDS[cfg.id] });
+  return getPostQuoteInstructionAsync({ owner: maker, market, ...quoteOf(file, cfg, i) });
+}
+
 /** One two-sided quote per maker and market around the daily index: tight and small, wide and large. */
 export async function postQuotes(rpc: R, makers: readonly KeyPairSigner[], file: IndexFile) {
   for (const cfg of MARKET_CONFIGS) {
-    const [market] = await findMarketPda({ marketId: MARKET_IDS[cfg.id] });
-    const index = indexOf(file, cfg.id);
-    for (const [i, maker] of makers.entries()) {
-      const spreadBps = BigInt(50 * (i + 1)); // 0.5%, 1.0%
-      const steps = cfg.ladderSteps;
-      const size = i === 0 ? steps[Math.floor(steps.length / 2)] : steps[steps.length - 1];
-      await send(rpc, maker, [
-        await getPostQuoteInstructionAsync({
-          owner: maker,
-          market,
-          bidPrice: (index * (10_000n - spreadBps)) / 10_000n,
-          bidSize: BigInt(Math.round(size * 1e6)),
-          askPrice: (index * (10_000n + spreadBps)) / 10_000n,
-          askSize: BigInt(Math.round(size * 1e6)),
-        }),
-      ]);
-    }
+    for (const [i, maker] of makers.entries()) await send(rpc, maker, [await quoteInstruction(maker, i, file, cfg)]);
   }
 }
 

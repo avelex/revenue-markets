@@ -339,7 +339,7 @@ The numbers close: 5,000 less two losses of $47.025 (the maker spread, both ways
 
 ### What has no devnet transaction yet
 
-`settle_funding`, `liquidate`, `cancel_quote`, `set_paused`, `update_market_params`, `fund_insurance` and `publish_print_override` have not been executed on devnet. Only one print exists there, so no funding period has ended. The on-chain code of these instructions has no automated test in this repository: the local-validator scenario in [Run it](#run-it) covers deposit, quote, open, reduce, close and withdraw. The same funding and liquidation rules are implemented a second time, in TypeScript, for the Simulation mode and are tested there (`frontend/src/trade/engine.test.ts`).
+`settle_funding`, `liquidate`, `cancel_quote`, `set_paused`, `update_market_params`, `fund_insurance` and `publish_print_override` have not been executed on devnet. Only one print exists there, so no funding period has ended. The local-validator scenario in [Run it](#run-it) covers deposit, quote, open, reduce, close and withdraw, then a long held across a second print: `publish_print` through the operator's command, `settle_funding` in every market, and the funding the long receives equal to what the makers pay. `liquidate`, `cancel_quote`, `set_paused`, `update_market_params`, `fund_insurance` and `publish_print_override` have no automated test in this repository. The same funding and liquidation rules are implemented a second time, in TypeScript, for the Simulation mode and are tested there (`frontend/src/trade/engine.test.ts`).
 
 ## Verify it yourself
 
@@ -449,7 +449,7 @@ cd onchain && anchor build                       # target/deploy/*.so and target
 pnpm --dir frontend gen:chain                    # program clients from the IDL into frontend/src/trade/chain/generated
 ```
 
-End to end on a local validator: create the oracle and the markets, then deposit, quote, open, reduce, close and withdraw through the same client the page uses.
+End to end on a local validator: create the oracle and the markets, then deposit, quote, open, reduce, close and withdraw through the same client the page uses. A long is then held across a second print that the operator's commands below publish, settle and quote again.
 
 ```sh
 cd onchain && anchor localnet --skip-build       # terminal 1: validator with both programs on 127.0.0.1:8899
@@ -457,6 +457,21 @@ REM_LOCALNET=1 pnpm --dir frontend exec vitest run src/trade/chain/localnet.test
 ```
 
 The scenario needs a fresh validator, because the oracle and the markets exist once per cluster. `VITE_RPC_URL`, `VITE_TEST_USDC_MINT` and `VITE_VIEW_PAYER` point a development server at a local validator.
+
+### Each data day
+
+After `rows.py` and `index.py` have written a later data day, these commands bring it on-chain, in this order:
+
+```sh
+python3 indexer/index.py --check 2026-12-01                        # index, window revenue and root equal the records; offline
+REM_DAY=2026-12-01 REM_DRY_RUN=1 pnpm --dir frontend ops:publish   # what would be sent; sends nothing
+REM_DAY=2026-12-01 pnpm --dir frontend ops:publish                 # publish_print, signed by the publisher key
+pnpm --dir frontend ops:keep                                       # settle_funding in every market, then both makers' quotes
+```
+
+`ops:publish` sends nothing when the day is already the latest print. It refuses an earlier day, and a day in which a guarded sector moves more than 30%, naming the sector with both values; publishing past the move limit is an admin override that neither command can do. `ops:keep` settles funding and posts the makers' quotes around the indexes of the latest print. A market that fails does not stop the others; the command names it and exits non-zero. Run `ops:keep` after every print: a market that nobody touches between two prints loses a funding period.
+
+The commands read `publisher.json`, `maker-a.json` and `maker-b.json` from `onchain/.keys/` (or `REM_KEYS`), never create a key and never read the admin key. `REM_RPC` replaces the devnet endpoint and `REM_DRY_RUN=1` works for both commands. A maker whose collateral no longer covers its quote needs test USDC minted and deposited by the admin, by hand.
 
 ## Trust assumptions and limits
 
@@ -468,7 +483,7 @@ The scenario needs a fresh validator, because the oracle and the markets exist o
 - **Coverage is major Solana protocols, not all.** A protocol is registered only if its revenue can be computed from public chain data, and it counts only from its effective-from day.
 - **History is provisional.** The project's own records start on 2026-11-17. The weekly-move statistic uses the DefiLlama series for earlier days and is marked provisional until 365 days of own records exist.
 - **Devnet state is a seed.** One print, two makers run by the project, and a maximum print age of 30 days. Funding and liquidation have not run on devnet.
-- **Not audited**, and funding and liquidation in the programs have no automated test yet.
+- **Not audited**, and liquidation in the programs has no automated test yet.
 
 ## Glossary
 

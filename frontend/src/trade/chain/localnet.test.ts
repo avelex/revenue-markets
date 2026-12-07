@@ -1,15 +1,22 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
 import { createSolanaRpc, generateKeyPairSigner, type Address } from "@solana/kit";
+import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { describe, expect, test } from "vitest";
 import { MARKET_IDS } from "../../config";
 import type { Print } from "../../lib/data";
 import type { OrderRequest } from "../contract";
-import { airdrop, bootstrap, keypairSender, mintUsdc, type IndexFile } from "./bootstrap";
+import { MARKET_CONFIGS } from "../markets";
+import { airdrop, bootstrap, hex, keypairSender, mintUsdc, send, type IndexFile } from "./bootstrap";
 import { ChainTradeClient } from "./client";
+import { fetchDailyPrint, fetchOracleConfig, findConfigPda as findOracleConfigPda } from "./generated/oraclePrint";
+import { fetchMarket, fetchTraderAccount, findMarketPda, findTraderPda, findVaultPda, getDepositCollateralInstructionAsync } from "./generated/perpMarket";
+import { keep, publishPrint } from "./operate";
+import { dayNumber, markUnits } from "./snapshot";
 
 // The first executed test of the programs: bootstrap a local validator, then drive the on-chain client
-// with a keypair signer through deposit, quote, open, reduce, close and withdraw.
+// with a keypair signer through deposit, quote, open, reduce, close and withdraw. Then a long is held across a second
+// daily index: the operator's commands publish it, settle funding and restore the makers' quotes (spec: daily-operations).
 // Run with `anchor localnet` up:  REM_LOCALNET=1 pnpm --dir frontend exec vitest run src/trade/chain/localnet.test.ts
 
 const RPC = process.env.REM_RPC ?? "http://127.0.0.1:8899";
@@ -26,7 +33,7 @@ async function answered(client: ChainTradeClient, params: OrderRequest) {
 }
 
 describe.skipIf(!process.env.REM_LOCALNET)("local validator scenario", () => {
-  test("deposit, quote, open, reduce, close, withdraw", { timeout: 300_000 }, async () => {
+  test("deposit, quote, open, reduce, close, withdraw, second print, funding", { timeout: 300_000 }, async () => {
     const rpc = createSolanaRpc(RPC);
     const index = JSON.parse(readFileSync(file, "utf8")) as IndexFile & Print;
     const [admin, publisher, mint, makerA, makerB, trader] = await Promise.all(
@@ -95,5 +102,69 @@ describe.skipIf(!process.env.REM_LOCALNET)("local validator scenario", () => {
     expect(out).toMatchObject({ ok: true });
     expect(client.getTraderAccount("APPS").collateral).toBe(0);
     expect(client.getTrader().usdcBalance).toBeCloseTo(8000 + all, 6);
+
+    // ---- a second daily index, a long held across it ----
+    const [appsMarket] = await findMarketPda({ marketId: MARKET_IDS.APPS });
+    const collateral = async (owner: Address) =>
+      (await fetchTraderAccount(rpc, (await findTraderPda({ market: appsMarket, owner }))[0])).data.collateralUsdc;
+    const oracle = async () => (await fetchOracleConfig(rpc, (await findOracleConfigPda())[0])).data;
+    expect(await client.depositCollateral("APPS", 2000, "12:05")).toMatchObject({ ok: true });
+    expect(await client.placeOrder("APPS", open, "12:06")).toMatchObject({ ok: true });
+    const traderBefore = await collateral(trader.address);
+    const makersBefore = (await collateral(makerA.address)) + (await collateral(makerB.address));
+
+    const next = (moves: Record<string, number>): IndexFile => ({
+      data_day: "2026-12-01",
+      root: "ab".repeat(32),
+      index: Object.fromEntries(Object.entries(index.index).map(([s, v]) => [s, v + (moves[s] ?? 0)])),
+    });
+    const second = next({ LAUNCH: -10_000, APPS: 10_000 }); // APPS +3.2%: inside the guard, above the funding cap
+
+    // guard refusal: APPS +40%
+    const refused = await publishPrint(rpc, publisher, next({ LAUNCH: -125_403, APPS: 125_403 }));
+    expect(refused.sent).toEqual([]);
+    expect(refused.failed.join("\n")).toContain("APPS 313508 -> 438911");
+    expect((await oracle()).latestDay).toBe(dayNumber(DAY));
+
+    // dry run
+    const dry = await publishPrint(rpc, publisher, second, { dryRun: true });
+    expect(dry).toMatchObject({ sent: [], failed: [] });
+    expect(dry.planned[0]).toMatch(/^publish_print 2026-12-01 .*APPS=323508 .*root abab/);
+    expect((await oracle()).latestDay).toBe(dayNumber(DAY));
+
+    // publication, then a repeated one
+    const published = await publishPrint(rpc, publisher, second);
+    expect(published.failed).toEqual([]);
+    expect(published.sent).toHaveLength(1);
+    const latest = await oracle();
+    expect(latest.latestDay).toBe(dayNumber("2026-12-01"));
+    expect(latest.latestIndexes.slice(0, 2)).toEqual([index.index.LAUNCH - 10_000, 323_508]);
+    expect([...(await fetchDailyPrint(rpc, published.print!)).data.merkleRoot]).toEqual([...hex(second.root)]);
+    expect(await publishPrint(rpc, publisher, second)).toMatchObject({ sent: [], failed: [], skipped: [expect.any(String)] });
+
+    // the print ended every quote: no live mark until the keeper runs
+    expect(markUnits(latest, (await fetchMarket(rpc, appsMarket)).data)).toBeNull();
+
+    // keeper: settlement and quotes in every market, then a repeated run
+    const kept = await keep(rpc, [makerA, makerB]);
+    expect(kept.failed).toEqual([]);
+    expect(kept.sent).toHaveLength(MARKET_CONFIGS.length * 3);
+    for (const cfg of MARKET_CONFIGS) {
+      const m = (await fetchMarket(rpc, (await findMarketPda({ marketId: MARKET_IDS[cfg.id] }))[0])).data;
+      expect(m.lastFundingDay).toBe(latest.latestDay);
+      expect(markUnits(latest, m)).not.toBeNull();
+    }
+    const again = await keep(rpc, [makerA, makerB]);
+    expect(again.failed).toEqual([]);
+    expect(again.skipped).toHaveLength(MARKET_CONFIGS.length);
+
+    // funding: the average mark was the old index, below the new one, so the short makers pay the long the 2% cap
+    const [ownerToken] = await findAssociatedTokenPda({ mint: mint.address, owner: trader.address, tokenProgram: TOKEN_PROGRAM_ADDRESS });
+    const [vault] = await findVaultPda({ market: appsMarket });
+    await send(rpc, trader, [await getDepositCollateralInstructionAsync({ owner: trader, market: appsMarket, vault, ownerToken, amount: 1_000_000n })]);
+    const received = (await collateral(trader.address)) - traderBefore - 1_000_000n;
+    const paid = makersBefore - (await collateral(makerA.address)) - (await collateral(makerB.address));
+    expect(received).toBe(paid);
+    expect(Number(received) / 1e6).toBeCloseTo((0.1 * 323_508 * 0.02) / 10, 4);
   });
 });
