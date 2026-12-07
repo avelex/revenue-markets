@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-declare_id!("3apcULy3Cc9NW4q2QiSkE3qicuBTaMLAFQFQWxDvQvig");
+declare_id!("9AKbeNmqgMnF1PM89yfcEt95hWMJAHdBwgwxLbDzxjRz");
 
 pub const SECTORS: usize = 32;
 pub const INDEX_SUM: u64 = 1_000_000;

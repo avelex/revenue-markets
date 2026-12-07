@@ -6,14 +6,15 @@ solana_version = "4.1.2"
 resolution = true
 skip-lint = false
 
-[programs.localnet]
-oracle_print = "3apcULy3Cc9NW4q2QiSkE3qicuBTaMLAFQFQWxDvQvig"
-perp_market = "8hHeWzcu6gt4EBJMuSw3PVBEsz3c8GYWCVhjj8cnvDm5"
-
 [programs.devnet]
-oracle_print = "3apcULy3Cc9NW4q2QiSkE3qicuBTaMLAFQFQWxDvQvig"
-perp_market = "8hHeWzcu6gt4EBJMuSw3PVBEsz3c8GYWCVhjj8cnvDm5"
+oracle_print = "9AKbeNmqgMnF1PM89yfcEt95hWMJAHdBwgwxLbDzxjRz"
+perp_market = "9DumtdBLgjLDLw4gketonwjqYzPLJkkzPz3M2KtAULgh"
+
+[programs.localnet]
+oracle_print = "9AKbeNmqgMnF1PM89yfcEt95hWMJAHdBwgwxLbDzxjRz"
+perp_market = "9DumtdBLgjLDLw4gketonwjqYzPLJkkzPz3M2KtAULgh"
 
 [provider]
 cluster = "localnet"
 wallet = "~/.config/solana/id.json"
+
