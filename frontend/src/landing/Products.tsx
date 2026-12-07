@@ -177,7 +177,7 @@ export function Products({ data }: { data: Loaded<Board> }) {
         <div className="section-head">
           <h2>One revenue layer, three instruments</h2>
           <p className="muted">
-            Major Solana protocols earn tens of millions a month. REM turns public chain cash flow into three live instruments.
+            Major Solana protocols earn tens of millions a month. REM turns that public cash flow into a new on-chain primitive, a sector's share of revenue, with three live instruments built on it.
           </p>
         </div>
 
