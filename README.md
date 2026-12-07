@@ -28,8 +28,8 @@ The short description of the idea is in the [one-pager](One-Pager.md). This file
 | Part | State |
 |---|---|
 | Registry | 59 protocols in 11 sectors, each with a revenue rule published as a public Dune query |
-| Revenue records | 14 days, 2026-11-17 to 2026-11-30: 826 records, none missing |
-| Daily index | Data day 2026-11-30, Merkle root `ec3ade5c…6305` |
+| Revenue records | 20 days, 2026-11-17 to 2026-12-06: 1,180 records, none missing |
+| Daily index | Data day 2026-12-03, Merkle root `1ccc5e8d…8cce`; four data days are on-chain (2026-11-30 to 2026-12-03) |
 | Programs | `oracle-print` and `perp-market` deployed on Solana devnet on 2026-12-07 |
 | Markets | 7 of the 11 sectors have a perpetual market on devnet |
 | Web application | Landing page at `/`, trading page at `/trade` (Devnet or Simulation mode), published at https://rem-kohl.vercel.app/ |
@@ -115,21 +115,23 @@ index(sector, D) = window revenue of the sector's protocols / window revenue of 
 
 **7. Weekly-move statistic and leverage.** For each sector the statistic is the largest relative change of its index between two days that are 7 days apart, within the 365 data days ending on `D`. A sector gets a market at leverage `L` only if the statistic times `L` is below 95%. Days before the project's own records are taken from the DefiLlama daily revenue series for the same protocols, and a statistic that uses them is marked provisional. That series is never used for an index value.
 
-The index for data day 2026-11-30 (window 2026-11-17 to 2026-11-30, 826 revenue records, $32.60M of window revenue):
+The index for data day 2026-12-03 (window 2026-11-20 to 2026-12-03, 826 revenue records, $31.89M of window revenue):
 
 | Sector | Position | Protocols | Index, % | Weekly move (provisional) | Market on devnet | Highest leverage |
 |---|---:|---:|---:|---:|---|---|
-| `LAUNCH` | 0 | 7 | 35.3987 | 14.7% | yes, id 0 | 2x |
-| `APPS` | 1 | 17 | 31.3508 | 24.8% | yes, id 1 | 2x |
-| `DEX` | 2 | 5 | 10.1997 | 16.6% | yes, id 2 | 2x |
-| `PERPS` | 3 | 3 | 5.5694 | 127.6% | no | none |
-| `CARDS` | 4 | 5 | 9.4655 | 83.0% | yes, id 4 | 1x |
-| `MINING` | 5 | 3 | 3.9474 | 44.0% | yes, id 5 | 2x |
-| `YIELD` | 6 | 12 | 1.1668 | 65.4% | yes, id 6 | 1x |
-| `DEPIN` | 7 | 2 | 1.2977 | 103.8% | no | none |
-| `PREDICT` | 8 | 1 | 0.6062 | no statistic | no | none |
-| `PRIVACY` | 9 | 2 | 0.4571 | 369.2% | no | none |
-| `MEV` | 10 | 2 | 0.5407 | 58.3% | yes, id 10 | 1x |
+| `LAUNCH` | 0 | 7 | 38.4690 | 14.7% | yes, id 0 | 2x |
+| `APPS` | 1 | 17 | 27.0829 | 24.8% | yes, id 1 | 2x |
+| `DEX` | 2 | 5 | 10.1560 | 16.6% | yes, id 2 | 2x |
+| `PERPS` | 3 | 3 | 6.6747 | 127.6% | no | none |
+| `CARDS` | 4 | 5 | 9.5580 | 83.0% | yes, id 4 | 1x |
+| `MINING` | 5 | 3 | 3.9077 | 44.0% | yes, id 5 | 2x |
+| `YIELD` | 6 | 12 | 1.3164 | 65.4% | yes, id 6 | 1x |
+| `DEPIN` | 7 | 2 | 1.2037 | 103.8% | no | none |
+| `PREDICT` | 8 | 1 | 0.6161 | no statistic | no | none |
+| `PRIVACY` | 9 | 2 | 0.4844 | 369.3% | no | none |
+| `MEV` | 10 | 2 | 0.5311 | 58.3% | yes, id 10 | 1x |
+
+The market and leverage columns are what is deployed on devnet; the statistic is recomputed with every data day.
 
 The position is the sector's place in `SECTORS` of `registry/check.py`. That list is append-only: its order is the tie-break of the rounding, the order of the values in a print, and the `market_id` of a single-sector market. `PERPS`, `DEPIN` and `PRIVACY` fail the listing rule at every leverage, and `PREDICT` has no statistic because its index was zero on a day of the period.
 
@@ -270,7 +272,7 @@ The seven guarded sectors in the oracle configuration (`guarded_mask` 1143) are 
 
 ## On-chain proof
 
-Every transaction of both programs on devnet as of 2026-12-07: 6 for `oracle_print` and 45 for `perp_market`, all successful. Each link opens the transaction in Solana Explorer.
+The first five subsections list every transaction of both programs up to the first trades on 2026-12-07: 6 for `oracle_print` and 45 for `perp_market`, all successful. The sixth lists what the first daily run added the same day. Each link opens the transaction in Solana Explorer.
 
 ### The print equals the published file
 
@@ -342,9 +344,23 @@ Trader [`8iWGk4PKGa7wJ2cFGuH6QeT21DApfRYW961WXAdEd8aN`](https://explorer.solana.
 
 The numbers close: 5,000 less two losses of $47.025 (the maker spread, both ways) less $18.81 of taker fees is $4,887.14, and the insurance fund of the `APPS` market holds exactly the $18.81045 of fees. Each fill emitted two `TradeFilled` events, one for the trader and one for the maker, with the same size and price on opposite sides.
 
+### The first daily run
+
+On 2026-12-07 the scheduled workflow was started by hand ([run 47782669079](https://github.com/avelex/revenue-markets/actions/runs/47782669079)) and took three data days from the records to the page in 3 minutes 41 seconds: 66 transactions, none failed. For each day the print account was read back from devnet and its index values and Merkle root equal `data/<day>/index.json`.
+
+| Data day | Print account | `publish_print` | `settle_funding` in the seven markets |
+|---|---|---|---|
+| 2026-12-01 | [`3uWcPcC311DYaKZrBHPYXTDdXZhG5K3EB1CFuPAw1d48`](https://explorer.solana.com/address/3uWcPcC311DYaKZrBHPYXTDdXZhG5K3EB1CFuPAw1d48?cluster=devnet) | [`4unb6moh…QwDv`](https://explorer.solana.com/tx/4unb6moh51ZyPBtQMtcyeMsnH3rG7PivBwBiStmhtv6SrZ2wvj8Rp8vbE5qHuYpruXdePT7ZcW5qCRAsfNDLQwDv?cluster=devnet) | APPS [`2uZRrFdp…oZxN`](https://explorer.solana.com/tx/2uZRrFdpU5Qd8y9SkXESywWCfwNC47WiWjDJ4RHdQHqX2yEVwdQivxjW82QdifTAoJ8hUkkbK1Mds8jUS3PaoZxN?cluster=devnet), LAUNCH [`4PiF3GnA…VoLm`](https://explorer.solana.com/tx/4PiF3GnAYmWdkoh3KJ7GQ2sXnmHKAUTmHBKBzWP9UeeyEUe1dCv72unMJfeRYTZaurdkAxFFpJwqf4sd53zSVoLm?cluster=devnet), DEX [`2gjt5W3R…2YTw`](https://explorer.solana.com/tx/2gjt5W3RaqsKT6XmGUhA1kYAUyNskZRE8wMcY9GrhkEW7Ptb7z8vXihBTB28mtaveW8EwZn5Y4wxLEisjfie2YTw?cluster=devnet), MINING [`4dGtqQY5…rRkU`](https://explorer.solana.com/tx/4dGtqQY5qS5u2aennopnpxpSqXqcA2w1CAwoJy8rzTf4qV3Aj7GsoNxFeYa9ETf6NSrx37cx7ntKNMD7182VrRkU?cluster=devnet), CARDS [`45QdidXL…Vr1q`](https://explorer.solana.com/tx/45QdidXLbJdqgYNmSz7RW3SFCqaWpAs5CwPeQohGNUuoZQ6mgmgNXDtaxAVTPQr13ZGS8RQWxanwiyZRSgXSVr1q?cluster=devnet), YIELD [`4cArDA56…hnLt`](https://explorer.solana.com/tx/4cArDA56X7xeCje6yHGstTV8tKwJJwvjLjxsawRUg7LRJwz8dMJsEu5zVY5vj2RfJzdJhMLcfHiRMY9g3cWrhnLt?cluster=devnet), MEV [`3FJrxhbK…tZP4`](https://explorer.solana.com/tx/3FJrxhbKeoZPULromuhoXjNztFL6j7u7avVZcudFWx5UtwWwqPMcgL63GmquBd9VKdu7MuoNiW82zknShqrptZP4?cluster=devnet) |
+| 2026-12-02 | [`FUkx6h9Xd6Ns6g589EaKMenAE6WYxznQWrc8gDZgvAGm`](https://explorer.solana.com/address/FUkx6h9Xd6Ns6g589EaKMenAE6WYxznQWrc8gDZgvAGm?cluster=devnet) | [`iqyeKzFx…vL94`](https://explorer.solana.com/tx/iqyeKzFxZmnpGiyt2zwrPT4NBn5WCXbMtb518QAPkDHCHaoEyxW9c2M2iU8mAU1kjRJqWqbRd9vWFGiWT6KvL94?cluster=devnet) | APPS [`5HZNiDoM…hZ7p`](https://explorer.solana.com/tx/5HZNiDoMsJ9smdbtkC8FBVg4z2QLp343PuNxMgPqfAZPrnrH5gKZaC461QaNG68WXK2PDiDMfFePD9o8cBz3hZ7p?cluster=devnet), LAUNCH [`X7JMENVW…BwBn`](https://explorer.solana.com/tx/X7JMENVWtWAyk7QvtgBwCuY4a31bqh4zgrQ74pNdWbeC19TQnnPKAknmmxR3mrG8xm4Cg22Xa28eeyWZCykBwBn?cluster=devnet), DEX [`uZbotW23…gsH3`](https://explorer.solana.com/tx/uZbotW23Y3yNimDuJ1DDHb4Q9yxNNVzDBA1vUWXvugrw8zfFb8tDKn4WsT1nPwvtTivPQGENuFaj7LUDw6jgsH3?cluster=devnet), MINING [`2oVGUkHH…KmNC`](https://explorer.solana.com/tx/2oVGUkHHz94sRRupAQxPyiL4bQLZZL1AEBFcvKhP8P1R7LURUQFjBHGRTVhjWADPKZfPrVvGrz6bNX8iWViKKmNC?cluster=devnet), CARDS [`3Rw92XuN…ytjr`](https://explorer.solana.com/tx/3Rw92XuNYEdzrtWnjs5pgznMce11vqfvfr5GySzkeSFkdQ6SA7kV7vy1ZJgANgVJJA7rk9SJczbKvWmv8r2qytjr?cluster=devnet), YIELD [`32dRwGZg…JuG5`](https://explorer.solana.com/tx/32dRwGZgyxBNNFUYwXDN9wdN5Xde8UREyabeyFBEvuWwvhrpPpohFXJ332T8ccxPksnak1WMMf39pYAoc2EDJuG5?cluster=devnet), MEV [`mirvg8VH…kx9W`](https://explorer.solana.com/tx/mirvg8VHzzD27c991rkRpRkQEeYS25EPPcDEQRm4PXq1ejRGNL25WZK43s9YKx75XZcKMPwa42mtUvj54vmkx9W?cluster=devnet) |
+| 2026-12-03 | [`DxNjmGG3tvcboYvRe9GjCdrAeSyEzrbonb5LTTCRn2cb`](https://explorer.solana.com/address/DxNjmGG3tvcboYvRe9GjCdrAeSyEzrbonb5LTTCRn2cb?cluster=devnet) | [`65rCNEMB…AGSk`](https://explorer.solana.com/tx/65rCNEMBypmQFqy8b8miEKpfi79Pig9vhjfqTzHwk35PHyrbVqAhB3tbTZ7mz1pSA7VSVa68xBeqoTRza3YNAGSk?cluster=devnet) | APPS [`Qz5Bg89z…nv3b`](https://explorer.solana.com/tx/Qz5Bg89zj3JhHuWFaehbT5NNUAo697ReTA4GhjbnhAxzZ9XjiCNdjpW8YsPNeVk2eUX64kgadCKm5Ff2mbcnv3b?cluster=devnet), LAUNCH [`betste54…oZb4`](https://explorer.solana.com/tx/betste54Pd8RuFfAbQBh2qqoQbYPyMUjDSQkEm3NmTjeudAwktGDTQn8CryvydwvFEZq2cknTM97ZtwS7YuoZb4?cluster=devnet), DEX [`oaUTkFDf…AmEi`](https://explorer.solana.com/tx/oaUTkFDfGRkGxtK4hF7iBeVKM2TMeiFG7cKomxS9RGEECfGcRBqdhth5HyQGm52ZYoaWLBA1JETe22tKLgcAmEi?cluster=devnet), MINING [`xEHYeub9…PFET`](https://explorer.solana.com/tx/xEHYeub9MktDUMVo2CQWdHrmrKZkdj55mYyJAYiALce8A9aLLpgLrMcihqMYVjeb6J4i9WrBYHg13XLJXZAPFET?cluster=devnet), CARDS [`2eg2bKJv…1egK`](https://explorer.solana.com/tx/2eg2bKJvw6nzQCSh1TuqB57Ly61Z8MGW6zqFwKvpTQwSW8kb5EC9bkScDtCSkYkDGZkLujczWaZNvGzszLGv1egK?cluster=devnet), YIELD [`4DrpS39P…UZM4`](https://explorer.solana.com/tx/4DrpS39PJtN292igY6C9kP2vsp4SsoByvAiRJ9SEQS4xQk7hTJU6jRqJbonkffQtHeGxgJwRs6dNkXnK9FUPUZM4?cluster=devnet), MEV [`3Gn6PN1g…rxDS`](https://explorer.solana.com/tx/3Gn6PN1gRgABnCjk8FdW4MZvaWepDSFGvTVtbwt61C8hjG58SpmDay4WT4jFzThaNcXfbEidDZ59X7GjWxJYrxDS?cluster=devnet) |
+
+After each print both makers posted their quotes again in every market: 14 `post_quote` transactions per day. These are the first `settle_funding` transactions on devnet. No position was open across these prints, so each settlement closed a funding period without moving money.
+
+The same order is in the repository's history: for each day a commit `data: revenue records and index of <day>` before the print, and a commit `data: latest data day is <day>` after it, both made by the workflow.
+
 ### What has no devnet transaction yet
 
-`settle_funding`, `liquidate`, `cancel_quote`, `set_paused`, `update_market_params`, `fund_insurance` and `publish_print_override` have not been executed on devnet. Only one print exists there, so no funding period has ended. The local-validator scenario in [Run it](#run-it) covers deposit, quote, open, reduce, close and withdraw, then a long held across a second print: `publish_print` through the operator's command, `settle_funding` in every market, and the funding the long receives equal to what the makers pay. `liquidate`, `cancel_quote`, `set_paused`, `update_market_params`, `fund_insurance` and `publish_print_override` have no automated test in this repository. The same funding and liquidation rules are implemented a second time, in TypeScript, for the Simulation mode and are tested there (`frontend/src/trade/engine.test.ts`).
+`liquidate`, `cancel_quote`, `set_paused`, `update_market_params`, `fund_insurance` and `publish_print_override` have not been executed on devnet, and no funding payment has moved money there, because no position was open across a print. The local-validator scenario in [Run it](#run-it) covers deposit, quote, open, reduce, close and withdraw, then a long held across a second print that is published, settled and quoted by the operator's commands, with the funding the long receives equal to what the makers pay. Liquidation in the programs has no automated test in this repository; the same rules are implemented a second time, in TypeScript, for the Simulation mode and are tested there (`frontend/src/trade/engine.test.ts`).
 
 ## Verify it yourself
 
@@ -507,7 +523,7 @@ A day that cannot be finished blocks the days after it, because prints are publi
 - **Large records are sampled.** Above 1,000 transactions a record lists 100 of them.
 - **Coverage is major Solana protocols, not all.** A protocol is registered only if its revenue can be computed from public chain data, and it counts only from its effective-from day.
 - **History is provisional.** The project's own records start on 2026-11-17. The weekly-move statistic uses the DefiLlama series for earlier days and is marked provisional until 365 days of own records exist.
-- **Devnet state is a seed.** One print, two makers run by the project, and a maximum print age of 30 days. Funding and liquidation have not run on devnet.
+- **Devnet state is a seed.** Two makers run by the project quote every market, and the maximum print age is 30 days. Funding has been settled only with no open interest, and liquidation has not run on devnet.
 - **Not audited**, and liquidation in the programs has no automated test yet.
 
 ## Glossary
