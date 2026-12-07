@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-REM: perpetual markets on Solana where a trader goes long or short a sector's share of protocol revenue. The repository holds the data pipeline that produces the daily sector index, and the web application that shows it. The on-chain program does not exist yet; `openspec/specs/perp-market` and `oracle-print` describe it.
+REM: perpetual markets on Solana where a trader goes long or short a sector's share of protocol revenue. The repository holds the data pipeline that produces the daily sector index, the web application that shows it, and the two on-chain programs in `onchain/`: `oracle-print` publishes the daily index and `perp-market` trades against it. The programs have no tests and are not wired to the page: `/trade` still runs on the local simulation in `frontend/src/trade/mockClient.ts`.
 
 ## Commands
 
@@ -36,6 +36,15 @@ python3 indexer/index.py 2026-11-30                    # writes data/<day>/index
 ```
 
 `rows.py <day>`, `ranges.py` and `verify.py` run Dune queries and spend credits; `DUNE_API_KEY` comes from the environment or `.env`. Do not run them to "check something". The `--test` forms and `merkle.py` are offline.
+
+On-chain programs (`onchain/`, Rust, Anchor 1.2.2, Solana CLI 4.1.2):
+
+```sh
+cargo check --manifest-path onchain/Cargo.toml   # type-check both programs, no Anchor CLI needed
+cd onchain && anchor build                       # target/deploy/*.so and target/idl/*.json
+```
+
+`anchor build` needs the Anchor CLI version pinned in `onchain/Anchor.toml`; without it the command stops with `anchor-cli 1.2.2 ... is not installed` and `avm install 1.2.2` fixes that.
 
 ## Architecture
 
