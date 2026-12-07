@@ -1,4 +1,4 @@
--- Axiom (6049): SOL received by the fee wallets in transactions that name Axiom's router, less SOL the cashback wallets pay out
+-- Axiom (6049): SOL received by the fee wallets in transactions that name Axiom's router, less SOL the three cashback wallets pay out
 WITH fee_wallets(address) AS (
   VALUES '7LCZckF6XXGQ1hDY6HFXBKWAtiUgL9QY5vj1C4Bn1Qjj', '4V65jvcDG9DSQioUVqVPiUcUY9v6sb6HKtMnsxSKEz5S', 'CeA3sPZfWWToFEBmw5n1Y93tnV66Vmp8LacLzsVprgxZ', 'AaG6of1gbj1pbDumvbSiTuJhRCRkkUNaWVxijSbWvTJW',
          '7oi1L8U9MRu5zDz5syFahsiLUric47LzvJBQX6r827ws', '9kPrgLggBJ69tx1czYAbp7fezuUmL337BsqQTKETUEhP', 'DKyUs1xXMDy8Z11zNsLnUg3dy9HZf6hYZidB6WodcaGy', '4FobGn5ZWYquoJkxMzh2VUAWvV36xMgxQ3M7uG1pGGhd',
@@ -23,8 +23,8 @@ WITH fee_wallets(address) AS (
     SELECT call_block_date, call_tx_id, -CAST(CAST(lamports AS BIGINT) AS INT256)
     FROM system_program_solana.system_program_call_Transfer
     WHERE call_block_date = DATE '{{day}}'
-      AND account_from IN ('AxiomRXZAq1Jgjj9pHmNqVP7Lhu67wLXZJZbaK87TTSk', 'AxiomRYAid8ZDhS1bJUAzEaNSr69aTWB9ATfdDLfUbnc')
-      AND account_to NOT IN ('VAULTkV5rgY9WqZtvaMHvctrKMwQw8bCfSJF4nga2D4', 'AxiomRXZAq1Jgjj9pHmNqVP7Lhu67wLXZJZbaK87TTSk', 'AxiomRYAid8ZDhS1bJUAzEaNSr69aTWB9ATfdDLfUbnc')
+      AND account_from IN ('AxiomRXZAq1Jgjj9pHmNqVP7Lhu67wLXZJZbaK87TTSk', 'AxiomRYAid8ZDhS1bJUAzEaNSr69aTWB9ATfdDLfUbnc', 'AxiomRM2kX8uUAw3R5ZqKvvgnkN8uwvTTZw5BvYNs5uY')
+      AND account_to NOT IN ('VAULTkV5rgY9WqZtvaMHvctrKMwQw8bCfSJF4nga2D4', 'AxiomRXZAq1Jgjj9pHmNqVP7Lhu67wLXZJZbaK87TTSk', 'AxiomRYAid8ZDhS1bJUAzEaNSr69aTWB9ATfdDLfUbnc', 'AxiomRM2kX8uUAw3R5ZqKvvgnkN8uwvTTZw5BvYNs5uY')
       AND account_to NOT IN (SELECT address FROM fee_wallets)
   )
   GROUP BY 1, 2

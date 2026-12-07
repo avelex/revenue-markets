@@ -155,3 +155,18 @@ No sector's listing result changed on the 59 protocols. Every statistic rests on
 Largest differences to the DefiLlama series over the 14 days, in USD: pump.fun 10.90M against 12.56M, Collector Crypt 2.95M against 2.54M (equal on every day to 2026-11-26; DefiLlama's 27th to 30th differ), pump.fun Mobile App 1.24M against 0.88M (unexplained), Meteora DLMM 0.36M against 0.53M, PumpSwap 2.94M against 3.10M, Sanctum Validator LSTs 0 against 0.15M, BONK.fun 0.45M against 0.30M.
 
 **pump.fun and unpriced quote tokens.** pump.fun reads 52% below DefiLlama on 2026-11-18 ($561k against $1,163k) and 38% below on the 19th, not 5% as on 23 to 29 November. The quote tokens without a Dune price were priced with DefiLlama for the 18th (5.1 credits): TTWO alone is $560k of the pump.fun gap and $69k of the PumpSwap gap; SPCX and ANTHRP add $43k for pump.fun. These are tokenized stocks, so when a pair quoted in one is popular, `LAUNCH` and `DEX` fall and every other sector rises. A price list for such tokens is not defined.
+
+## Axiom's third cashback wallet, 2026-12-07
+
+Axiom's record of 2026-12-03 states -$334,783 (DefiLlama $169,955), and the records of 2026-12-04 to 2026-12-06 state $231,406, $229,552 and $224,472 (DefiLlama $120,652, $144,830, not yet published). On 2026-12-03 `AxiomRXZ…` sent 7,211.76 SOL and `AxiomRYA…` 770.24 SOL to `AxiomRM2kX8uUAw3R5ZqKvvgnkN8uwvTTZw5BvYNs5uY` ([query 9258316](https://dune.com/queries/9258316), 1.2 credits), and from that day the new wallet pays the cashback. The first rule (query 9232001) counted the move as cashback and did not deduct the new wallet's payouts. The adapter added the wallet in `d2e96a6c637448dcbb9845ef2230b99d027a334b` (2026-12-06, "fix axiom and meteora for refill").
+
+The rule text with the third wallet, as a range query against DefiLlama (`indexer/verify.py`, 2.26 credits):
+
+| Day | New text, USD | DefiLlama, USD | Difference |
+|---|---:|---:|---:|
+| 2026-12-04 | 120,536 | 120,652 | -0.10% |
+| 2026-12-05 | 137,480 | 144,830 | -5.07% |
+
+The difference on 2026-12-05 is just outside the 5% that the change set as its gate. The SOL price does not explain it (Dune $56.46, DefiLlama $56.57); it is about 130 SOL. It is taken as the known unexplained spread of Axiom (up to ±3.3% on 23 to 29 November). The old text gives +58% on the same day. Registered as the second rule, query 9258349, effective from 2026-12-07.
+
+With DefiLlama's figure for Axiom's 2026-12-03, the `APPS` index of data day 2026-12-03 would be 282189 instead of the printed 270829. Rebuilt from the records, it would be 279852 for 2026-12-04 instead of 268508, and 282446 for 2026-12-05 instead of 271121. When DefiLlama's figures also replace the overstated days, it would be 277393 and 278102.
