@@ -1991,36 +1991,32 @@ main.tr-main > section.tr-ticker {
 .tr-workspace {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 332px;
+  grid-template-columns: minmax(0, 1fr) 268px 332px;
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "chart pool rail"
+    "port  port rail";
   gap: 1px;
   background: var(--rule);
   border-bottom: 1px solid var(--rule);
   min-height: 0;
 }
 
-.tr-left-col {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  background: var(--rule);
-  min-width: 0;
-}
-
-.tr-top-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 268px;
-  gap: 1px;
-  background: var(--rule);
-  min-width: 0;
-}
+.tr-chart-panel { grid-area: chart; }
+.tr-pool-panel { grid-area: pool; }
+.tr-portfolio { grid-area: port; }
 
 .tr-right-rail {
+  grid-area: rail;
   display: flex;
   flex-direction: column;
   gap: 1px;
   background: var(--rule);
   min-width: 0;
 }
+
+/* Without the account panel (no wallet) the ticket fills the rail, so no rule colour shows under it */
+.tr-ticket:last-child { flex: 1; }
 
 .tr-panel {
   background: var(--ground);
@@ -2379,13 +2375,6 @@ main.tr-main > section.tr-ticker {
   color: var(--ink);
 }
 
-.tr-mode-tag {
-  font-size: 0.75rem;
-  padding: 2px 6px;
-  background: var(--ground);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-}
 
 .tr-lev-picker {
   display: inline-flex;
@@ -2481,23 +2470,6 @@ main.tr-main > section.tr-ticker {
   color: var(--short);
 }
 
-.tr-ticket-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 0.75rem;
-}
-
-.tr-ticket-meta > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.tr-ticket-meta > div > span:last-child {
-  flex: 1;
-  text-align: right;
-}
 
 .tr-inputs-grid {
   display: grid;
@@ -2529,9 +2501,14 @@ main.tr-main > section.tr-ticker {
   transition: border-color 0.14s ease;
 }
 
+/* The field draws the focus ring around input and unit together; the input's own ring would cut through the unit */
 .tr-input-wrap:focus-within {
   border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
+
+.tr-input-wrap input:focus-visible { outline: none; }
 
 .tr-input-wrap input {
   appearance: none;
@@ -2545,7 +2522,7 @@ main.tr-main > section.tr-ticker {
 }
 
 .tr-input-wrap input::placeholder {
-  color: var(--series-muted);
+  color: color-mix(in srgb, var(--muted) 72%, var(--ground)); /* 4.6:1 on ground; series-muted was 2.5:1 */
 }
 
 .tr-input-unit {
@@ -2783,11 +2760,6 @@ main.tr-main > section.tr-ticker {
   margin-top: 4px;
 }
 
-.tr-account-hint {
-  grid-column: 1 / -1;
-  margin: 0;
-  max-width: none;
-}
 
 /* Bottom Portfolio Panel */
 .tr-portfolio {
@@ -2958,6 +2930,8 @@ main.tr-main > section.tr-ticker {
   justify-content: space-between;
   gap: 10px;
 }
+
+.tr-specs-link { font-size: 0.8125rem; }
 
 .tr-spec-list {
   margin: 0;
@@ -3237,13 +3211,22 @@ main.tr-main > section.tr-ticker {
 
 /* Trading Responsive Breakpoints */
 @media (max-width: 1279px) {
-  .tr-top-row {
-    grid-template-columns: minmax(0, 1fr);
+  .tr-workspace {
+    grid-template-columns: minmax(0, 1fr) 332px;
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      "chart rail"
+      "pool  rail"
+      "port  rail";
   }
 }
 
 @media (max-width: 900px) {
-  .tr-workspace,
+  .tr-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "chart" "rail" "pool" "port";
+  }
   .tr-loading-cols {
     grid-template-columns: minmax(0, 1fr);
   }

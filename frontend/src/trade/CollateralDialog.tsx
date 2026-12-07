@@ -115,9 +115,6 @@ export function CollateralDialog({
       <form className="tr-dialog-box" onSubmit={handleSubmit} noValidate>
         <div className="tr-dialog-head">
           <h2 id="tr-col-title">{`${marketId} isolated collateral`}</h2>
-          <button type="button" className="tr-btn-ghost" onClick={onClose} aria-label="Close collateral dialog">
-            Close
-          </button>
         </div>
 
         <p className="small muted tr-dialog-note">
@@ -180,7 +177,7 @@ export function CollateralDialog({
           </div>
           <p id="tr-col-hint" className="tr-field-hint muted">
             {mode === "deposit"
-              ? `Available ${usdcLabel.toLowerCase()}: ${usd(walletUsdc)}`
+              ? `Available: ${usd(walletUsdc)} ${usdcLabel}`
               : `Max withdrawable: ${usd(withdrawable)} (excludes unrealized profit)`}
           </p>
           <div className="tr-error-slot" aria-live="polite">

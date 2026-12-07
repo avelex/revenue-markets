@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useWidth } from "../components/LineChart";
 import type { Print } from "../lib/data";
-import { shortDate } from "../lib/format";
+import { shortDate, signed, signTone } from "../lib/format";
 import { buildChartPriceLines, buildFillMarkers, buildPriceSeries } from "./chartData";
 import type { MarketView, OrderQuoteResult, PoolCurveData } from "./contract";
 import { TradingViewPriceChart } from "./TradingViewPriceChart";
@@ -155,6 +155,7 @@ export function TradeChart({
   const activePoint = (hoverDay ? priceBundle.byDay.get(hoverDay) : undefined)
     ?? priceBundle.points[priceBundle.points.length - 1];
   const activeFundPoint = market.fundingHistory[hoverFund ?? market.fundingHistory.length - 1];
+  const fundStep = Math.max(1, Math.ceil(market.fundingHistory.length / 5));
 
   const selectTimeframe = (next: Timeframe) => {
     setTf(next);
@@ -246,7 +247,7 @@ export function TradeChart({
             </span>
             {activePoint.indexVal != null && activePoint.poolVal != null && (
               <span className={`tr-ro-item ${activePoint.poolVal >= activePoint.indexVal ? "is-long" : "is-short"}`}>
-                {`Basis ${activePoint.poolVal >= activePoint.indexVal ? "+" : "−"}${Math.abs(activePoint.poolVal - activePoint.indexVal).toFixed(2)} pp`}
+                {`Basis ${signed(activePoint.poolVal - activePoint.indexVal)} pp`}
               </span>
             )}
           </>
@@ -277,8 +278,8 @@ export function TradeChart({
             <span className="tr-ro-item muted">{activeFundPoint.day}</span>
             <span className="tr-ro-item">
               <span className="muted">Rate</span>
-              <strong className={activeFundPoint.rate >= 0 ? "is-long" : "is-short"}>
-                {`${activeFundPoint.rate >= 0 ? "+" : "−"}${Math.abs(activeFundPoint.rate * 100).toFixed(2)}%`}
+              <strong className={signTone(activeFundPoint.rate * 100)}>
+                {`${signed(activeFundPoint.rate * 100)}%`}
               </strong>
             </span>
             <span className="tr-ro-item muted">
@@ -437,6 +438,7 @@ export function TradeChart({
               </g>
             ))}
 
+            {/* a date every fundStep bars, skipping one that would crowd the last date */}
             {market.fundingHistory.map((pt, i) => {
               const cx = fundGeo.x(i);
               const y0 = fundGeo.y(0);
@@ -467,7 +469,7 @@ export function TradeChart({
                     fill={pt.rate >= 0 ? "var(--long)" : "var(--short)"}
                     fillOpacity={active ? 1 : 0.78}
                   />
-                  {(i === 0 || i === market.fundingHistory.length - 1 || i % Math.max(1, Math.ceil(market.fundingHistory.length / 5)) === 0) && (
+                  {(i === 0 || i === market.fundingHistory.length - 1 || (i % fundStep === 0 && market.fundingHistory.length - 1 - i >= fundStep / 2)) && (
                     <text
                       x={cx}
                       y={H - 8}

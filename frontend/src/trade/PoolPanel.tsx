@@ -133,9 +133,6 @@ export function PoolPanel({ devnet = false, market, depth, onSelectTier }: Props
               );
             })}
           </div>
-          <p className="tr-ladder-note muted">
-            Select a tier to prefill the order ticket. Orders execute immediately within your slippage limit.
-          </p>
         </div>
       )}
 

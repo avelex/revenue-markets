@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { SectorIcon } from "../components/SectorIcon";
 import { revenueBySector, type Print, type Protocol } from "../lib/data";
-import { compact, int, plural, sum, usd } from "../lib/format";
+import { compact, int, plural, signed, signTone, sum, usd } from "../lib/format";
 import type { MarketView, OrderQuoteResult, TraderAccountView } from "./contract";
 import { MARKET_CONFIGS } from "./markets";
 import type { PortfolioTab, Position, SectorId, UserFill } from "./types";
@@ -319,8 +319,8 @@ export function PortfolioPanel({
                       <td>{activeMarketId}</td>
                       <td className="num">{`${f.twapPool.toFixed(2)} pp`}</td>
                       <td className="num">{`${f.dailyIndex.toFixed(2)} pp`}</td>
-                      <td className={`num ${f.rate >= 0 ? "is-long" : "is-short"}`}>
-                        {`${f.rate >= 0 ? "+" : "−"}${Math.abs(f.rate * 100).toFixed(2)}%`}
+                      <td className={`num ${signTone(f.rate * 100)}`}>
+                        {`${signed(f.rate * 100)}%`}
                       </td>
                       <td className="muted">{f.rate >= 0 ? "Longs pay shorts" : "Shorts pay longs"}</td>
                     </tr>
@@ -375,13 +375,15 @@ export function PortfolioPanel({
                           {pos ? signedUsd(upnl) : "—"}
                         </td>
                         <td className="num">{usd(wd)}</td>
-                        <td className="num tr-col-btns">
-                          <button type="button" className="tr-mini-btn" onClick={() => onOpenCollateral(cfg.id, "deposit")}>
-                            Deposit
-                          </button>
-                          <button type="button" className="tr-mini-btn" onClick={() => onOpenCollateral(cfg.id, "withdraw")}>
-                            Withdraw
-                          </button>
+                        <td className="num">
+                          <div className="tr-col-btns">
+                            <button type="button" className="tr-mini-btn" onClick={() => onOpenCollateral(cfg.id, "deposit")}>
+                              Deposit
+                            </button>
+                            <button type="button" className="tr-mini-btn" onClick={() => onOpenCollateral(cfg.id, "withdraw")}>
+                              Withdraw
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -413,7 +415,7 @@ export function PortfolioPanel({
             <div className="tr-specs-col">
               <div className="tr-specs-proto-head">
                 <h3 className="tr-subhead">{`${activeMarketId} sector protocols (14d revenue)`}</h3>
-                <Link className="mono small" to="/#verify">Verify records</Link>
+                <Link className="tr-specs-link mono" to="/#verify">Verify records</Link>
               </div>
               {sectorProtocols.list.length === 0 ? (
                 <div className="tr-empty">
@@ -470,9 +472,6 @@ export function PortfolioPanel({
           <div className="tr-dialog-box">
             <div className="tr-dialog-head">
               <h2 id="tr-close-title">{`Close ${closingPos.market} ${closingPos.side}?`}</h2>
-              <button type="button" className="tr-btn-ghost" onClick={() => setClosingId(null)} aria-label="Cancel close position">
-                Close
-              </button>
             </div>
             <p className="small muted tr-dialog-note">
               {`Closing settles your full ${closingPos.size.toFixed(2)}-contract position against ${devnet ? "the best maker quote" : "the virtual pool"} and releases remaining isolated margin.`}

@@ -293,42 +293,20 @@ export function TradeWorkspace({
 
         <MarketTicker devnet={devnet} activeId={activeId} markets={markets} onSelect={selectMarket} />
 
+        {/* DOM order is the phone order: chart, then the ticket, then depth and portfolio */}
         <div className="tr-workspace">
-          <div className="tr-left-col">
-            <div className="tr-top-row">
-              <TradeChart
-                print={print}
-                market={activeMarket}
-                position={connected ? activeAccount.position : undefined}
-                collateral={connected ? activeAccount.collateral : 0}
-                liquidationIndex={connected ? activeAccount.liquidationIndex : null}
-                userFills={connected ? userFills : []}
-                previewSide={side}
-                previewSize={effectiveSize}
-                previewQuote={previewQuote}
-                poolCurve={activePoolCurve}
-              />
-              <PoolPanel devnet={devnet} market={activeMarket} depth={activeDepth} onSelectTier={handleSelectTier} />
-            </div>
-
-            <PortfolioPanel
-              devnet={devnet}
-              blocked={stale}
-              connected={connected}
-              activeMarketId={activeId}
-              print={print}
-              registry={registry}
-              markets={markets}
-              accounts={accounts}
-              userFills={userFills}
-              quoteClose={quoteClose}
-              onSelectMarket={selectMarket}
-              onClosePosition={handleClosePosition}
-              onOpenCollateral={(marketId, mode) => setColDialog({ open: true, marketId, mode })}
-              onConnect={openPicker}
-            />
-          </div>
-
+          <TradeChart
+            print={print}
+            market={activeMarket}
+            position={connected ? activeAccount.position : undefined}
+            collateral={connected ? activeAccount.collateral : 0}
+            liquidationIndex={connected ? activeAccount.liquidationIndex : null}
+            userFills={connected ? userFills : []}
+            previewSide={side}
+            previewSize={effectiveSize}
+            previewQuote={previewQuote}
+            poolCurve={activePoolCurve}
+          />
           <OrderTicket
             devnet={devnet}
             blocked={stale}
@@ -352,6 +330,23 @@ export function TradeWorkspace({
             onSubmitOrder={handleSubmitOrder}
             onOpenCollateral={mode => setColDialog({ open: true, marketId: activeId, mode })}
           />
+          <PoolPanel devnet={devnet} market={activeMarket} depth={activeDepth} onSelectTier={handleSelectTier} />
+          <PortfolioPanel
+            devnet={devnet}
+            blocked={stale}
+            connected={connected}
+            activeMarketId={activeId}
+            print={print}
+            registry={registry}
+            markets={markets}
+            accounts={accounts}
+            userFills={userFills}
+            quoteClose={quoteClose}
+            onSelectMarket={selectMarket}
+            onClosePosition={handleClosePosition}
+            onOpenCollateral={(marketId, mode) => setColDialog({ open: true, marketId, mode })}
+            onConnect={openPicker}
+          />
         </div>
       </main>
 
@@ -359,7 +354,6 @@ export function TradeWorkspace({
         <div className="tr-status-left">
           <span className="tr-status-dot" aria-hidden="true" />
           <span>{devnet ? "Solana devnet · test USDC, no value" : "Simulation · no on-chain transaction"}</span>
-          <span className="muted">{`Daily index ${print.data_day}`}</span>
           <Link to="/#verify">Verify records</Link>
         </div>
         <p className="tr-status-msg" role="status" aria-live="polite">

@@ -35,3 +35,14 @@ export function amount(raw: string, decimals: number | undefined) {
   const whole = digits.slice(0, digits.length - decimals), frac = digits.slice(digits.length - decimals).replace(/0+$/, "");
   return (neg ? "-" : "") + BigInt(whole).toLocaleString("en-US") + (frac && `.${frac}`);
 }
+
+/** A signed figure at a fixed precision: "+0.06", "−0.21", and a bare "0.00" when it rounds to zero, so no "−0.00". */
+export function signed(v: number, digits = 2): string {
+  const abs = Math.abs(v).toFixed(digits);
+  return Number(abs) === 0 ? abs : `${v > 0 ? "+" : "−"}${abs}`;
+}
+
+/** The long/short tone of a signed figure, none when it rounds to zero at the shown precision. */
+export function signTone(v: number, digits = 2): "is-long" | "is-short" | "" {
+  return Number(Math.abs(v).toFixed(digits)) === 0 ? "" : v > 0 ? "is-long" : "is-short";
+}

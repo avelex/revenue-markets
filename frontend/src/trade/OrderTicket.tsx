@@ -146,7 +146,6 @@ export function OrderTicket({
         <div className="tr-ticket-top">
           <div className="tr-ticket-mode">
             <span className="tr-mode-pill mono">{devnet ? "Maker quotes" : "Virtual Pool"}</span>
-            <span className="tr-mode-tag mono muted">Isolated</span>
           </div>
           <div className="tr-lev-picker" role="group" aria-label="Leverage">
             {devnet ? (
@@ -200,21 +199,6 @@ export function OrderTicket({
               <span>Short</span>
               <small className="mono">Sell</small>
             </button>
-          </div>
-
-          <div className="tr-ticket-meta mono">
-            <div>
-              <span className="muted">Isolated collateral</span>
-              <span>{connected ? usd(collateral) : "—"}</span>
-            </div>
-            <div>
-              <span className="muted">Current position</span>
-              <span>
-                {connected && position
-                  ? `${position.side === "long" ? "Long" : "Short"} ${position.size.toFixed(2)}`
-                  : "None"}
-              </span>
-            </div>
           </div>
 
           <div className="tr-inputs-grid">
@@ -364,48 +348,49 @@ export function OrderTicket({
         </form>
       </section>
 
-      <section className="tr-panel tr-account" aria-label="Isolated market account">
-        <div className="tr-account-head">
-          <h2 className="tr-subhead">{`${market.config.id} isolated margin`}</h2>
-          <span className="mono small muted">USDC</span>
-        </div>
-        <dl className="tr-preview mono">
-          <div>
-            <dt>Collateral</dt>
-            <dd>{connected ? usd(collateral) : "—"}</dd>
+      {/* The account exists once a wallet is connected; before that the ticket's button is the one way in. */}
+      {connected && (
+        <section className="tr-panel tr-account" aria-label="Isolated market account">
+          <div className="tr-account-head">
+            <h2 className="tr-subhead">{`${market.config.id} isolated margin`}</h2>
+            <span className="mono small muted">USDC</span>
           </div>
-          <div>
-            <dt>Unrealized PnL (index)</dt>
-            <dd className={connected && upnlIndex !== 0 ? (upnlIndex > 0 ? "is-long" : "is-short") : ""}>
-              {connected ? signedUsd(upnlIndex) : "—"}
-            </dd>
+          <dl className="tr-preview mono">
+            <div>
+              <dt>Position</dt>
+              <dd className={position ? (position.side === "long" ? "is-long" : "is-short") : ""}>
+                {position ? `${position.side === "long" ? "Long" : "Short"} ${position.size.toFixed(2)}` : "None"}
+              </dd>
+            </div>
+            <div>
+              <dt>Collateral</dt>
+              <dd>{usd(collateral)}</dd>
+            </div>
+            <div>
+              <dt>Unrealized PnL (index)</dt>
+              <dd className={upnlIndex !== 0 ? (upnlIndex > 0 ? "is-long" : "is-short") : ""}>
+                {signedUsd(upnlIndex)}
+              </dd>
+            </div>
+            <div>
+              <dt>Market equity</dt>
+              <dd>{usd(equity)}</dd>
+            </div>
+            <div>
+              <dt>Withdrawable</dt>
+              <dd>{usd(withdrawable)}</dd>
+            </div>
+          </dl>
+          <div className="tr-account-actions">
+            <button type="button" className="tr-btn-ghost" onClick={() => onOpenCollateral("deposit")}>
+              Deposit
+            </button>
+            <button type="button" className="tr-btn-ghost" onClick={() => onOpenCollateral("withdraw")}>
+              Withdraw
+            </button>
           </div>
-          <div>
-            <dt>Market equity</dt>
-            <dd>{connected ? usd(equity) : "—"}</dd>
-          </div>
-          <div>
-            <dt>Withdrawable</dt>
-            <dd>{connected ? usd(withdrawable) : "—"}</dd>
-          </div>
-        </dl>
-        <div className="tr-account-actions">
-          {connected ? (
-            <>
-              <button type="button" className="tr-btn-ghost" onClick={() => onOpenCollateral("deposit")}>
-                Deposit
-              </button>
-              <button type="button" className="tr-btn-ghost" onClick={() => onOpenCollateral("withdraw")}>
-                Withdraw
-              </button>
-            </>
-          ) : (
-            <p className="small muted tr-account-hint">
-              {`Connect a wallet to deposit ${devnet ? "test" : "simulated"} USDC or open a position.`}
-            </p>
-          )}
-        </div>
-      </section>
+        </section>
+      )}
     </div>
   );
 }

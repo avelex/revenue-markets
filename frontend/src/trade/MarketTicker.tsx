@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { SectorIcon } from "../components/SectorIcon";
-import { compact } from "../lib/format";
+import { compact, signed, signTone } from "../lib/format";
 import type { MarketView } from "./contract";
 import { MARKET_CONFIGS } from "./markets";
 import type { SectorId } from "./types";
@@ -12,15 +12,8 @@ type Props = {
   onSelect: (id: SectorId) => void;
 };
 
-function signedPp(delta: number) {
-  const sign = delta >= 0 ? "+" : "−";
-  return `${sign}${Math.abs(delta).toFixed(2)} pp`;
-}
-
-function signedPct(ratio: number) {
-  const sign = ratio >= 0 ? "+" : "−";
-  return `${sign}${Math.abs(ratio * 100).toFixed(2)}%`;
-}
+const signedPp = (delta: number) => `${signed(delta)} pp`;
+const signedPct = (ratio: number) => `${signed(ratio * 100)}%`;
 
 export function MarketTicker({ devnet = false, activeId, markets, onSelect }: Props) {
   const [open, setOpen] = useState(false);
@@ -153,8 +146,8 @@ export function MarketTicker({ devnet = false, activeId, markets, onSelect }: Pr
         {basis === null ? (
           <span className="tr-basis mono muted">No quotes</span>
         ) : (
-          <span className={`tr-basis mono ${basis >= 0 ? "is-long" : "is-short"}`}>
-            {`${signedPp(basis)} (${signedPct(basisPct)})`}
+          <span className={`tr-basis mono ${signTone(basis)}`}>
+            {`Basis ${signedPp(basis)} (${signedPct(basisPct)})`}
           </span>
         )}
       </div>
@@ -164,7 +157,7 @@ export function MarketTicker({ devnet = false, activeId, markets, onSelect }: Pr
           <dt>Daily index</dt>
           <dd className="mono">
             <span>{`${market.dailyIndex.toFixed(2)} pp`}</span>
-            <small className={idxChange >= 0 ? "is-long" : "is-short"}>{signedPct(idxChange)}</small>
+            <small className={signTone(idxChange * 100)}>{signedPct(idxChange)}</small>
           </dd>
         </div>
         <div>
@@ -174,7 +167,7 @@ export function MarketTicker({ devnet = false, activeId, markets, onSelect }: Pr
               <span className="muted">No quotes</span>
             ) : (
               <>
-                <span className={funding >= 0 ? "is-long" : "is-short"}>{signedPct(funding)}</span>
+                <span className={signTone(funding * 100)}>{signedPct(funding)}</span>
                 <small className="muted">{funding >= 0 ? "Longs pay · 00:00 UTC" : "Shorts pay · 00:00 UTC"}</small>
               </>
             )}
