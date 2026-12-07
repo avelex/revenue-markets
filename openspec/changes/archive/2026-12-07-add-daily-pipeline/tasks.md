@@ -22,7 +22,7 @@
 
 - [x] 4.1 Confirm the rewrite syntax against Vercel's documentation and note the confirmed form in `design.md`
 - [x] 4.2 Add `frontend/vercel.json` with rewrites to `/index.html` that leave `/data/`, `/registry/` and `/assets/` alone; verify with `vercel build` locally, or by serving the build output with the same rule applied, that `/trade` and `/trade.html` return the application and `/data/1999-01-01/index.json` returns 404
-- [ ] 4.3 After the change is pushed to `main`, verify on https://rem-kohl.vercel.app/: `/` and `/trade` open by direct link at 1440, 390 and 320px, the hero shows the pointer's day, `/trade?mode=simulation` trades, `/data/latest.json` answers 200 and `/data/1999-01-01/index.json` answers 404; record the site address in `README.md` (checked 2026-12-07 after the push: every item except placing a simulated trade, which needs a person or a free browser session)
+- [x] 4.3 After the change is pushed to `main`, verify on https://rem-kohl.vercel.app/: `/` and `/trade` open by direct link at 1440, 390 and 320px, the hero shows the pointer's day, `/trade?mode=simulation` trades, `/data/latest.json` answers 200 and `/data/1999-01-01/index.json` answers 404; record the site address in `README.md` (checked 2026-12-07 after the push: every item; the simulated trade was driven in a headless browser with the test wallet: deposit 1,000, long 0.5 APPS, close, withdraw 1,000, no console error)
 
 ## 5. Documentation
 

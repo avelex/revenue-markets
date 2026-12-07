@@ -86,17 +86,6 @@ The transaction count of a row SHALL be the number of transactions that contribu
 - **WHEN** 100 transactions pay a fee in SOL and 5,000 transactions pay a fee only in tokens without a price
 - **THEN** the row states a transaction count of 100
 
-### Requirement: Failed query yields a missing row
-When the query of the rule in force cannot be run, returns an error, or has a text that does not match the rule's hash at the time the row is created, the row SHALL be marked missing. The system SHALL NOT take a value from any other source.
-
-#### Scenario: Query service is unavailable
-- **WHEN** the query for a protocol cannot be run when the row for day D is created
-- **THEN** the row is marked missing
-
-#### Scenario: Query text was edited
-- **WHEN** the text of the published query does not match the hash in the rule in force
-- **THEN** the row is marked missing
-
 ### Requirement: Listed price of staking tokens
 An asset on the registry's price list that has no price in the Dune price tables for a day SHALL be priced at the SOL price applied to that day times the listed rate in SOL per token that is in force, in the same published query. The row SHALL state for each asset which kind of price was applied. An asset that is not on the list and has no price in the Dune price tables SHALL NOT be priced.
 
@@ -118,3 +107,29 @@ The revenue of a row SHALL be the value that the query yields, with its sign. A 
 #### Scenario: Payouts exceed inflows on one day
 - **WHEN** the query yields -$31,943 for a protocol and day, because payouts exceeded sales
 - **THEN** the row states revenue of -$31,943
+
+### Requirement: Rejected query yields a missing row
+When the query service runs the query of the rule in force and reports that it failed, or when the text of the published query does not match the rule's hash at the time the row is created, the row SHALL be marked missing. The system SHALL NOT take a value from any other source.
+
+#### Scenario: Query fails in the service
+- **WHEN** the query service reports that the execution of a protocol's query failed
+- **THEN** the row is marked missing
+
+#### Scenario: Query text was edited
+- **WHEN** the text of the published query does not match the hash in the rule in force
+- **THEN** the row is marked missing
+
+### Requirement: Unreachable query service creates no row
+When the query service cannot be reached, does not answer in time or answers with a server error, the system SHALL create no row for that protocol and day and SHALL report the day as incomplete with a non-zero status, so that a later run creates the row. It SHALL NOT start a second execution of a query whose first execution may have started. An operator SHALL be able to choose, for one run, that such a failure marks the row missing instead.
+
+#### Scenario: Service unavailable during a run
+- **WHEN** the query service cannot be reached for one protocol after the repeated attempts
+- **THEN** no row is written for that protocol, the rows of the other protocols are kept, and the run exits with a non-zero status
+
+#### Scenario: Later run completes the day
+- **WHEN** the run is started again after the service is reachable
+- **THEN** only the rows that do not exist are created and the existing rows are unchanged
+
+#### Scenario: Operator accepts the gap
+- **WHEN** an operator runs the day with the option that accepts unreachable queries as missing
+- **THEN** the rows of the protocols that still cannot be queried are marked missing
