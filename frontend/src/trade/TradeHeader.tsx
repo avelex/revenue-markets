@@ -18,10 +18,7 @@ type Props = {
   onDisconnect: () => void;
 };
 
-const DISCLOSURE: Record<TradeMode, { badge: string; title: string; usdc: string }> = {
-  devnet: { badge: "Solana devnet · test USDC, no value", title: "Orders and transfers are devnet transactions your wallet signs", usdc: "Test USDC" },
-  simulation: { badge: "Simulation · no on-chain transaction", title: "Client-side simulation with no on-chain transaction", usdc: "Simulated USDC" },
-};
+const USDC_LABEL: Record<TradeMode, string> = { devnet: "Test USDC", simulation: "Simulated USDC" };
 
 function ModeSwitch({ mode, onMode }: { mode: TradeMode; onMode: (m: TradeMode) => void }) {
   return (
@@ -36,7 +33,7 @@ function ModeSwitch({ mode, onMode }: { mode: TradeMode; onMode: (m: TradeMode) 
 }
 
 export function TradeHeader({ mode, onMode, connected, walletAddress, walletUsdc, menu, setMenu, onConnect, onDisconnect }: Props) {
-  const d = DISCLOSURE[mode];
+  const usdc = USDC_LABEL[mode];
   useEffect(() => {
     if (!menu) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
@@ -70,13 +67,10 @@ export function TradeHeader({ mode, onMode, connected, walletAddress, walletUsdc
           </div>
           <div className="tr-header-right">
             <ModeSwitch mode={mode} onMode={onMode} />
-            <span className="tr-net-badge" title={d.title}>
-              {d.badge}
-            </span>
             {connected ? (
               <div className="tr-wallet-group">
                 <span className="tr-wallet-bal">
-                  {usd(walletUsdc)} <span className="tr-wallet-sim">{d.usdc}</span>
+                  {usd(walletUsdc)} <span className="tr-wallet-sim">{usdc}</span>
                 </span>
                 <span className="tr-wallet-addr mono" title={walletAddress}>
                   {short(walletAddress)}
@@ -112,10 +106,9 @@ export function TradeHeader({ mode, onMode, connected, walletAddress, walletUsdc
         <a href={REPO} onClick={close}>GitHub</a>
         <div className="tr-drawer-wallet">
           <ModeSwitch mode={mode} onMode={m => { onMode(m); close(); }} />
-          <span className="tr-net-badge">{d.badge}</span>
           {connected ? (
             <>
-              <p className="mono small" title={walletAddress}>{`${short(walletAddress)} · ${usd(walletUsdc)} ${d.usdc}`}</p>
+              <p className="mono small" title={walletAddress}>{`${short(walletAddress)} · ${usd(walletUsdc)} ${usdc}`}</p>
               <button type="button" className="tr-btn-ghost" onClick={() => { onDisconnect(); close(); }}>
                 Disconnect wallet
               </button>

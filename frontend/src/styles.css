@@ -1604,20 +1604,6 @@ footer.closing > .wrap {
   min-width: 0;
 }
 
-.tr-net-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 8px;
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--muted);
-  background: var(--surface);
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius);
-  white-space: nowrap;
-}
-
 .tr-mode-switch {
   display: inline-flex;
   border: 1px solid var(--rule-strong);
@@ -3258,7 +3244,6 @@ main.tr-main > section.tr-ticker {
 
 @media (max-width: 768px) {
   .tr-header-inner { padding-inline: 14px; }
-  .tr-header-right .tr-net-badge,
   .tr-header-right .tr-mode-switch,
   .tr-wallet-bal,
   .tr-wallet-group .tr-btn-ghost {
