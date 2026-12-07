@@ -7,7 +7,7 @@ The perpetual trading interface at `/trade` for REM sector revenue markets. It r
 ## Requirements
 
 ### Requirement: Daily index values come from published files
-The trading page SHALL load each market's daily index, historical series, and constituent protocols from the published daily index file and protocol registry. When those files cannot be loaded, the page SHALL display an error state with a reload instruction and SHALL NOT fabricate fallback index values.
+The trading page SHALL load each market's daily index, historical series, and constituent protocols from the published daily index file of the data day that the published pointer file names, and from the protocol registry. It SHALL NOT hold a data day of its own. When those files or the pointer cannot be loaded, or the index file states a data day other than the one the pointer names, the page SHALL display an error state with a reload instruction and SHALL NOT fabricate fallback index values.
 
 #### Scenario: Published data loads normally
 - **WHEN** a visitor opens `/trade` and the daily index and registry files load
@@ -16,6 +16,14 @@ The trading page SHALL load each market's daily index, historical series, and co
 #### Scenario: Daily index file unavailable
 - **WHEN** the daily index file fails to load on `/trade`
 - **THEN** the page states that the daily index could not be loaded and displays no fabricated index values or trading forms
+
+#### Scenario: Pointer unavailable
+- **WHEN** the pointer file fails to load on `/trade`
+- **THEN** the page states that the daily index could not be loaded, offers a reload, and displays no index values or trading forms
+
+#### Scenario: Later data day
+- **WHEN** the pointer file names a later data day and `/trade` is loaded again
+- **THEN** the page shows the daily index and history of that day without any change to the page
 
 ### Requirement: Eligible perpetual markets and market switcher
 The trading page SHALL offer the seven perpetual-eligible sector markets (`APPS`, `LAUNCH`, `DEX`, `MINING` at up to 2x leverage; `CARDS`, `YIELD`, `MEV` at 1x leverage), defaulting to `APPS`. A visitor SHALL be able to switch markets via a market selector or the `market` query parameter on `/trade`, updating every panel to the selected market.
