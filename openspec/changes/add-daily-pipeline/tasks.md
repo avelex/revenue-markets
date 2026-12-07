@@ -16,13 +16,13 @@
 ## 3. Scheduled workflow
 
 - [x] 3.1 Create `.github/workflows/daily.yml` as design decision 6 describes (schedule, manual inputs, concurrency, permissions, `environment: Publisher`, timeout, setup, key files in `$RUNNER_TEMP`, the run); verify the file parses as YAML, passes `actionlint` if it is installed, and that no step echoes a secret
-- [ ] 3.2 After the workflow is on `main`, verify on GitHub with a manual start and `dry_run` set: the job enters the `Publisher` environment, installs dependencies, finds the key files, lists the due days and changes nothing; record the run's link in the change
+- [x] 3.2 After the workflow is on `main`, verify on GitHub with a manual start and `dry_run` set: the job enters the `Publisher` environment, installs dependencies, finds the key files, lists the due days and changes nothing; record the run's link in the change (done 2026-12-07: https://github.com/avelex/revenue-markets/actions/runs/47781331452, three key files ok, due 2026-12-01 to 2026-12-03, no query needed)
 
 ## 4. Published site
 
 - [x] 4.1 Confirm the rewrite syntax against Vercel's documentation and note the confirmed form in `design.md`
 - [x] 4.2 Add `frontend/vercel.json` with rewrites to `/index.html` that leave `/data/`, `/registry/` and `/assets/` alone; verify with `vercel build` locally, or by serving the build output with the same rule applied, that `/trade` and `/trade.html` return the application and `/data/1999-01-01/index.json` returns 404
-- [ ] 4.3 After the change is pushed to `main`, verify on https://rem-kohl.vercel.app/: `/` and `/trade` open by direct link at 1440, 390 and 320px, the hero shows the pointer's day, `/trade?mode=simulation` trades, `/data/latest.json` answers 200 and `/data/1999-01-01/index.json` answers 404; record the site address in `README.md`
+- [ ] 4.3 After the change is pushed to `main`, verify on https://rem-kohl.vercel.app/: `/` and `/trade` open by direct link at 1440, 390 and 320px, the hero shows the pointer's day, `/trade?mode=simulation` trades, `/data/latest.json` answers 200 and `/data/1999-01-01/index.json` answers 404; record the site address in `README.md` (checked 2026-12-07 after the push: every item except placing a simulated trade, which needs a person or a free browser session)
 
 ## 5. Documentation
 
