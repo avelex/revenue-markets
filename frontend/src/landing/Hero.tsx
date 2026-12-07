@@ -57,7 +57,6 @@ export function Hero({ print }: { print: Loaded<Print> }) {
       <ContourGround />
       <div className="wrap hero-shell">
         <div className="hero-copy hero-text">
-          <p className="hero-eyebrow">Perpetual markets on Solana sector revenue</p>
           <h1>Solana revenue, unlocked for trading</h1>
           <p className="lead">Protocol cash flows become daily sector indexes, perpetual markets, and an on-chain revenue oracle.</p>
           <div className="actions">

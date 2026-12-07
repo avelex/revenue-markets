@@ -421,15 +421,6 @@ header nav a[aria-current] { color: var(--ink); text-decoration: underline; }
   z-index: 2;
 }
 
-.hero-eyebrow {
-  margin: 0 0 20px;
-  font: 500 0.8125rem/1.2 var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent-bright);
-  max-width: none;
-}
-
 #hero h1 {
   margin: 0 0 22px;
   font-size: clamp(3rem, 7.2vw, 6.5rem);
@@ -455,7 +446,6 @@ html.m-enter #hero[data-enter] .hero-copy > :not(h1) {
   animation: rise 620ms var(--ease-out) both;
 }
 html.m-enter #hero[data-enter] .hero-copy > :nth-child(3) { animation-delay: 120ms; }
-html.m-enter #hero[data-enter] .hero-copy > :nth-child(4) { animation-delay: 180ms; }
 
 @keyframes rise {
   from { opacity: 0; transform: translateY(14px); }
@@ -1147,6 +1137,9 @@ select:disabled { opacity: 1; cursor: not-allowed; }
   overflow-wrap: anywhere;
 }
 
+/* an amount never breaks inside its digits */
+.row dd.big { overflow-wrap: normal; white-space: nowrap; }
+
 .row dd.big {
   font-size: clamp(1.25rem, 1.85vw, 1.75rem);
   line-height: 1.15;
@@ -1462,7 +1455,6 @@ footer.closing > .wrap {
 
   /* Phone hero: show top 6 sectors in a clean 3x2 grid, zero ragged row or fold-cut */
   #hero { padding-top: calc(var(--nav-h) + 32px); padding-bottom: 20px; }
-  .hero-eyebrow { font-size: 0.6875rem; margin-bottom: 14px; }
   .lead { font-size: 1.0625rem; margin-bottom: 20px; }
   #hero h1 { margin-bottom: 12px; }
   #hero .lead { margin-bottom: 16px; }
@@ -1484,7 +1476,6 @@ footer.closing > .wrap {
   .actions { width: 100%; }
   .actions .btn-primary { width: 100%; }
 
-  #products { min-height: 200svh; }
   #products .section-head { margin-bottom: 24px; }
   .products-bento {
     flex: 0 0 auto;
@@ -1511,8 +1502,7 @@ footer.closing > .wrap {
   .worked { font-size: 1.0625rem; }
   .worked-note { font-size: 0.875rem; line-height: 1.45; }
 
-  /* Phone #markets: exact 2 screens, no space-between hole under heading */
-  #markets { min-height: 200svh; }
+  /* Phone #markets */
   #markets .section-head { margin-bottom: 28px; }
   .spotlight-chart { padding: 16px; }
   .sector-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1521,8 +1511,7 @@ footer.closing > .wrap {
   .sector-pp { font-size: 0.9375rem; }
   .sector-proto { font-size: 0.75rem; }
 
-  /* Phone #verify: exact 2 screens with full-width stacked peer bars */
-  #verify { min-height: 200svh; }
+  /* Phone #verify: full-width stacked peer bars */
   #verify .section-head { margin-bottom: 18px; }
   .receipt { gap: 18px; }
   .picks {
@@ -1539,8 +1528,8 @@ footer.closing > .wrap {
   .list td a.hash { display: inline-flex; align-items: center; min-height: 44px; padding: 0; }
   .list td:first-child { padding-block: 0; }
 
-  /* Phone closing + footer: exact 2 screens (CTA + labeled dial on screen 1, footer on screen 2) */
-  footer.closing { min-height: 200svh; padding: var(--padt) 0 40px; }
+  /* Phone closing + footer: sized to content; a forced two screens left a band of empty ground */
+  footer.closing { padding: var(--padt) 0 40px; }
   footer.closing > .wrap { gap: 32px; }
   .cta-grid { row-gap: 24px; }
   .cta-lead { font-size: 1rem; margin-bottom: 18px; }
@@ -3273,6 +3262,10 @@ main.tr-main > section.tr-ticker {
 }
 
 @media (max-width: 420px) {
+  /* ticker over value in every cell: side by side, long tickers wrapped in some cells and not others */
+  .sector-top { flex-direction: column; align-items: flex-start; }
+  /* revenue on its own line, so a seven-figure amount fits */
+  .row dl { grid-template-columns: 1fr; }
   .idx-tile { padding: 8px 7px; }
   .idx-tile-top { gap: 4px; }
   .idx-ticker { font-size: 0.75rem; letter-spacing: 0; }
