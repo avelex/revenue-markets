@@ -8,6 +8,9 @@ import { MARKET_CONFIGS } from "./markets";
 import type { PortfolioTab, Position, SectorId, UserFill } from "./types";
 
 type Props = {
+  devnet?: boolean;
+  /** The last refresh failed: closing waits until one succeeds. */
+  blocked?: boolean;
   connected: boolean;
   activeMarketId: SectorId;
   print: Print;
@@ -17,7 +20,7 @@ type Props = {
   userFills: readonly UserFill[];
   quoteClose: (id: SectorId) => OrderQuoteResult | null;
   onSelectMarket: (id: SectorId) => void;
-  onClosePosition: (id: SectorId) => void;
+  onClosePosition: (id: SectorId) => Promise<void>;
   onOpenCollateral: (id: SectorId, mode: "deposit" | "withdraw") => void;
   onConnect: () => void;
 };
@@ -28,6 +31,8 @@ function signedUsd(v: number) {
 }
 
 export function PortfolioPanel({
+  devnet = false,
+  blocked = false,
   connected,
   activeMarketId,
   print,
@@ -44,6 +49,7 @@ export function PortfolioPanel({
   const [tab, setTab] = useState<PortfolioTab>("positions");
   const [fillsPage, setFillsPage] = useState(0);
   const [closingId, setClosingId] = useState<SectorId | null>(null);
+  const [closing, setClosing] = useState(false);
   const closeDialogRef = useRef<HTMLDialogElement>(null);
   const PAGE_SIZE = 25;
   const totalFillPages = Math.max(1, Math.ceil(userFills.length / PAGE_SIZE));
@@ -144,7 +150,7 @@ export function PortfolioPanel({
             </div>
           ) : openPositions.length === 0 ? (
             <div className="tr-empty">
-              <p>No open positions yet. Enter a contract size in the order ticket to open a long or short against the virtual pool.</p>
+              <p>{`No open positions yet. Enter a contract size in the order ticket to open a long or short against ${devnet ? "the best maker quote" : "the virtual pool"}.`}</p>
             </div>
           ) : (
             <div className="tr-table-wrap">
@@ -184,7 +190,7 @@ export function PortfolioPanel({
                         </td>
                         <td className="num">{pos.size.toFixed(2)}</td>
                         <td className="num">{`${pos.entryPrice.toFixed(2)} pp`}</td>
-                        <td className="num">{`${pool.toFixed(2)} pp`}</td>
+                        <td className="num">{pool === null ? "No quotes" : `${pool.toFixed(2)} pp`}</td>
                         <td className="num">{`${m.dailyIndex.toFixed(2)} pp`}</td>
                         <td className={`num ${upnlIdx >= 0 ? "is-long" : "is-short"}`}>
                           {signedUsd(upnlIdx)}
@@ -209,12 +215,17 @@ export function PortfolioPanel({
           )
         )}
 
+        {tab === "trades" && devnet && (
+          <p className="tr-ladder-note muted mono">Fills made from this page since it was loaded.</p>
+        )}
         {tab === "trades" && (
           !connected || userFills.length === 0 ? (
             <div className="tr-empty">
               <p>
                 {connected
-                  ? "No fills in this session yet. Executed mock orders appear here with taker fees and realized PnL."
+                  ? devnet
+                    ? "No fills from this page yet. Confirmed orders appear here with taker fees and realized PnL; the list starts again when the page is reloaded."
+                    : "No fills in this session yet. Executed mock orders appear here with taker fees and realized PnL."
                   : "Connect a wallet to record and review your trade history."}
               </p>
             </div>
@@ -286,7 +297,7 @@ export function PortfolioPanel({
         {tab === "funding" && (
           activeMarket.fundingHistory.length === 0 ? (
             <div className="tr-empty">
-              <p>No daily funding settlements are published for this market yet.</p>
+              <p>{devnet ? "Funding history is not available on devnet yet." : "No daily funding settlements are published for this market yet."}</p>
             </div>
           ) : (
             <div className="tr-table-wrap">
@@ -464,11 +475,11 @@ export function PortfolioPanel({
               </button>
             </div>
             <p className="small muted tr-dialog-note">
-              Closing settles your full {closingPos.size.toFixed(2)}-contract position against the virtual pool and releases remaining isolated margin.
+              {`Closing settles your full ${closingPos.size.toFixed(2)}-contract position against ${devnet ? "the best maker quote" : "the virtual pool"} and releases remaining isolated margin.`}
             </p>
             <dl className="tr-preview mono">
               <div><dt>Entry price</dt><dd>{`${closingPos.entryPrice.toFixed(2)} pp`}</dd></div>
-              <div><dt>Est. close fill</dt><dd>{`${closingQuote.fillPrice.toFixed(2)} pp`}</dd></div>
+              <div><dt>Est. close fill</dt><dd>{closingQuote.pending ? "Waiting for quote…" : `${closingQuote.fillPrice.toFixed(2)} pp`}</dd></div>
               <div><dt>Taker fee (0.10%)</dt><dd>{usd(closingQuote.fee)}</dd></div>
               <div>
                 <dt>Est. realized PnL</dt>
@@ -477,6 +488,9 @@ export function PortfolioPanel({
                 </dd>
               </div>
             </dl>
+            {devnet && !closingQuote.pending && !closingQuote.valid && closingQuote.error && (
+              <p className="tr-field-error fail" role="alert">{closingQuote.error}</p>
+            )}
             <div className="tr-dialog-actions">
               <button type="button" className="tr-btn-ghost" onClick={() => setClosingId(null)}>
                 Cancel
@@ -484,12 +498,16 @@ export function PortfolioPanel({
               <button
                 type="button"
                 className="tr-submit-btn is-short-cta"
-                onClick={() => {
-                  onClosePosition(closingPos.market);
+                disabled={closing || (devnet && (blocked || closingQuote.pending || !closingQuote.valid))}
+                aria-busy={closing || undefined}
+                onClick={async () => {
+                  if (closing) return;
+                  setClosing(true);
+                  await onClosePosition(closingPos.market).finally(() => setClosing(false));
                   setClosingId(null);
                 }}
               >
-                Close position
+                {closing ? (devnet ? "Signing and confirming…" : "Closing…") : "Close position"}
               </button>
             </div>
           </div>

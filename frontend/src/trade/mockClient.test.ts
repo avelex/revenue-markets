@@ -35,19 +35,19 @@ describe("MockTradeClient implementing TradeClient contract", () => {
     expect(apps.dailyIndex).toBeCloseTo(31.3508, 4);
 
     const depth = client.getDepth("APPS");
-    expect(depth.markPrice).toBeCloseTo(apps.markPrice, 6);
+    expect(depth.markPrice).toBeCloseTo(apps.markPrice!, 6);
     expect(depth.indexPrice).toBeCloseTo(apps.dailyIndex, 6);
     expect(depth.asks.length).toBe(6);
     expect(depth.bids.length).toBe(6);
-    expect(depth.asks[depth.asks.length - 1].fillPrice).toBeGreaterThan(depth.markPrice);
-    expect(depth.bids[0].fillPrice).toBeLessThan(depth.markPrice);
+    expect(depth.asks[depth.asks.length - 1].fillPrice).toBeGreaterThan(depth.markPrice!);
+    expect(depth.bids[0].fillPrice).toBeLessThan(depth.markPrice!);
 
     const customDepth = client.getDepth("APPS", [0.5, 2]);
     expect(customDepth.asks.map(a => a.size)).toEqual([2, 0.5]);
     expect(customDepth.bids.map(b => b.size)).toEqual([0.5, 2]);
   });
 
-  test("emits canonical ProgramErrorCode values on order and collateral rejections", () => {
+  test("emits canonical ProgramErrorCode values on order and collateral rejections", async () => {
     const client = createMockTradeClient(SAMPLE_PRINT);
     client.setTrader(ADDR_A);
 
@@ -99,12 +99,12 @@ describe("MockTradeClient implementing TradeClient contract", () => {
     expect(qCol.errorCode).toBe("InsufficientCollateral");
 
     // Collateral deposit / withdrawal codes
-    expect(client.depositCollateral("APPS", 0).errorCode).toBe("InvalidAmount");
-    expect(client.depositCollateral("APPS", 999_999).errorCode).toBe("InsufficientWalletBalance");
-    expect(client.withdrawCollateral("LAUNCH", 9_999).errorCode).toBe("WithdrawalLimitExceeded");
+    expect((await client.depositCollateral("APPS", 0)).errorCode).toBe("InvalidAmount");
+    expect((await client.depositCollateral("APPS", 999_999)).errorCode).toBe("InsufficientWalletBalance");
+    expect((await client.withdrawCollateral("LAUNCH", 9_999)).errorCode).toBe("WithdrawalLimitExceeded");
   });
 
-  test("executes orders and emits TradeFilled and CollateralChanged canonical events", () => {
+  test("executes orders and emits TradeFilled and CollateralChanged canonical events", async () => {
     const client = createMockTradeClient(SAMPLE_PRINT);
     let ticks = 0;
     const unsub = client.subscribe(() => { ticks += 1; });
@@ -112,27 +112,31 @@ describe("MockTradeClient implementing TradeClient contract", () => {
     client.setTrader(ADDR_A);
     expect(client.getTrader().address).toBe(ADDR_A);
 
-    const dep = client.depositCollateral("LAUNCH", 2000, "12:00");
+    const dep = await client.depositCollateral("LAUNCH", 2000, "12:00");
     expect(dep.ok).toBe(true);
     expect(client.getTraderAccount("LAUNCH").collateral).toBe(7000);
     expect(client.getTrader().usdcBalance).toBe(48000);
 
-    const open = client.placeOrder(
+    const open = await client.placeOrder(
       "APPS",
       { side: "long", size: 0.5, leverage: 2, maxSlippagePct: 2, reduceOnly: false },
       "12:01"
     );
+    expect(open.ok).toBe(true);
+    expect(open.quote.pending).toBe(false);
     expect(open.quote.valid).toBe(true);
     expect(open.event?.kind).toBe("TradeFilled");
     expect(open.event?.action).toBe("Open");
     expect(client.getTraderAccount("APPS").position?.size).toBeCloseTo(0.5, 4);
 
     // PositionFlipRejected
-    const flip = client.placeOrder(
+    const flip = await client.placeOrder(
       "APPS",
       { side: "short", size: 0.75, leverage: 2, maxSlippagePct: 2, reduceOnly: false },
       "12:02"
     );
+    expect(flip.ok).toBe(false);
+    expect(flip.errorCode).toBe("PositionFlipRejected");
     expect(flip.quote.valid).toBe(false);
     expect(flip.quote.errorCode).toBe("PositionFlipRejected");
     expect(flip.event).toBeNull();
@@ -157,14 +161,15 @@ describe("MockTradeClient implementing TradeClient contract", () => {
     expect(genericVenue.getPoolCurve).toBeUndefined();
   });
 
-  test("setTrader keeps state for the same address and starts fresh for another", () => {
+  test("setTrader keeps state for the same address and starts fresh for another", async () => {
     const client = createMockTradeClient(SAMPLE_PRINT);
     expect(client.getTrader().address).toBeNull();
+    expect(client.getStatus()).toEqual({ loading: false, stale: false, unreachable: false });
     const order = { side: "long" as const, size: 0.5, leverage: 2, maxSlippagePct: 2, reduceOnly: false };
 
     client.setTrader(ADDR_A);
-    expect(client.depositCollateral("LAUNCH", 2000).ok).toBe(true);
-    expect(client.placeOrder("APPS", order, "12:00").quote.valid).toBe(true);
+    expect((await client.depositCollateral("LAUNCH", 2000)).ok).toBe(true);
+    expect((await client.placeOrder("APPS", order, "12:00")).quote.valid).toBe(true);
     const pool = client.getMarket("APPS").markPrice;
     const tape = client.getHistory("APPS").recentTrades.length;
 

@@ -1619,6 +1619,47 @@ footer.closing > .wrap {
   white-space: nowrap;
 }
 
+.tr-mode-switch {
+  display: inline-flex;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.tr-mode-btn {
+  appearance: none;
+  min-height: 30px;
+  padding: 0 10px;
+  background: var(--surface);
+  color: var(--muted);
+  border: 0;
+  font: 500 0.75rem var(--mono);
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.tr-mode-btn + .tr-mode-btn { border-inline-start: 1px solid var(--rule-strong); }
+
+@media (hover: hover) and (pointer: fine) {
+  .tr-mode-btn:hover { color: var(--ink); }
+}
+
+.tr-mode-btn.active {
+  color: var(--ink);
+  background: var(--surface-alt);
+}
+
+/* An out-of-date snapshot: shown above the workspace until a refresh succeeds. */
+.tr-notice {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 0.8125rem;
+  color: var(--ink);
+  background: var(--accent-surface);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+}
+
 .tr-wallet-group {
   display: inline-flex;
   align-items: center;
@@ -3219,6 +3260,7 @@ main.tr-main > section.tr-ticker {
 @media (max-width: 768px) {
   .tr-header-inner { padding-inline: 14px; }
   .tr-header-right .tr-net-badge,
+  .tr-header-right .tr-mode-switch,
   .tr-wallet-bal,
   .tr-wallet-group .tr-btn-ghost {
     display: none;

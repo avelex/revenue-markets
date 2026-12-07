@@ -6,6 +6,7 @@ import { MARKET_CONFIGS } from "./markets";
 import type { SectorId } from "./types";
 
 type Props = {
+  devnet?: boolean;
   activeId: SectorId;
   markets: Record<SectorId, MarketView>;
   onSelect: (id: SectorId) => void;
@@ -21,7 +22,7 @@ function signedPct(ratio: number) {
   return `${sign}${Math.abs(ratio * 100).toFixed(2)}%`;
 }
 
-export function MarketTicker({ activeId, markets, onSelect }: Props) {
+export function MarketTicker({ devnet = false, activeId, markets, onSelect }: Props) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -29,8 +30,8 @@ export function MarketTicker({ activeId, markets, onSelect }: Props) {
 
   const market = markets[activeId];
   const pool = market.markPrice;
-  const basis = pool - market.dailyIndex;
-  const basisPct = market.dailyIndex > 0 ? basis / market.dailyIndex : 0;
+  const basis = pool === null ? null : pool - market.dailyIndex;
+  const basisPct = basis !== null && market.dailyIndex > 0 ? basis / market.dailyIndex : 0;
   const idxChange = market.prevDailyIndex > 0 ? (market.dailyIndex - market.prevDailyIndex) / market.prevDailyIndex : 0;
   const funding = market.fundingRate;
   const oi = market.openInterestUsd;
@@ -111,7 +112,7 @@ export function MarketTicker({ activeId, markets, onSelect }: Props) {
           <div ref={menuRef} className="tr-market-menu" id="tr-market-listbox" role="listbox" aria-label="Perpetual markets">
             <div className="tr-market-menu-head mono">
               <span>Market</span>
-              <span className="num">Pool</span>
+              <span className="num">{devnet ? "Mark" : "Pool"}</span>
               <span className="num">Daily Index</span>
               <span className="num">Max Lev</span>
             </div>
@@ -136,7 +137,7 @@ export function MarketTicker({ activeId, markets, onSelect }: Props) {
                       <small>{cfg.name}</small>
                     </span>
                   </span>
-                  <span className="mono num">{`${p.toFixed(2)} pp`}</span>
+                  <span className="mono num">{p === null ? "No quotes" : `${p.toFixed(2)} pp`}</span>
                   <span className="mono num muted">{`${m.dailyIndex.toFixed(2)} pp`}</span>
                   <span className="mono num tr-opt-lev">{`${cfg.maxLeverage}x`}</span>
                 </button>
@@ -147,11 +148,15 @@ export function MarketTicker({ activeId, markets, onSelect }: Props) {
       </div>
 
       <div className="tr-ticker-price">
-        <span className="tr-ticker-label mono">Pool price</span>
-        <strong className="tr-price-main mono">{`${pool.toFixed(2)} pp`}</strong>
-        <span className={`tr-basis mono ${basis >= 0 ? "is-long" : "is-short"}`}>
-          {`${signedPp(basis)} (${signedPct(basisPct)})`}
-        </span>
+        <span className="tr-ticker-label mono">{devnet ? "Mark price" : "Pool price"}</span>
+        <strong className="tr-price-main mono">{pool === null ? "No quotes" : `${pool.toFixed(2)} pp`}</strong>
+        {basis === null ? (
+          <span className="tr-basis mono muted">No quotes</span>
+        ) : (
+          <span className={`tr-basis mono ${basis >= 0 ? "is-long" : "is-short"}`}>
+            {`${signedPp(basis)} (${signedPct(basisPct)})`}
+          </span>
+        )}
       </div>
 
       <dl className="tr-ticker-stats">
@@ -165,8 +170,14 @@ export function MarketTicker({ activeId, markets, onSelect }: Props) {
         <div>
           <dt>Est. daily funding</dt>
           <dd className="mono">
-            <span className={funding >= 0 ? "is-long" : "is-short"}>{signedPct(funding)}</span>
-            <small className="muted">{funding >= 0 ? "Longs pay · 00:00 UTC" : "Shorts pay · 00:00 UTC"}</small>
+            {funding === null ? (
+              <span className="muted">No quotes</span>
+            ) : (
+              <>
+                <span className={funding >= 0 ? "is-long" : "is-short"}>{signedPct(funding)}</span>
+                <small className="muted">{funding >= 0 ? "Longs pay · 00:00 UTC" : "Shorts pay · 00:00 UTC"}</small>
+              </>
+            )}
           </dd>
         </div>
         <div>

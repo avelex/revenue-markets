@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useSearchParams } from "react-router";
-import { DAY } from "../config";
+import { DAY, explorerTx, TRADE_MODE } from "../config";
 import { Fail } from "../components/Fail";
 import { SectorSprite } from "../components/SectorIcon";
 import { json, useLoaded, type Board, type Print, type Protocol } from "../lib/data";
@@ -31,25 +31,33 @@ function nowTime() {
   return new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
+export type TradeMode = "devnet" | "simulation";
+
+/** The `mode` query parameter, else `TRADE_MODE`. Not stored: a link fully describes the page. */
+export function modeOf(raw: string | null): TradeMode {
+  return raw === "devnet" || raw === "simulation" ? raw : TRADE_MODE;
+}
+
 export function TradeWorkspace({
   print,
   registry,
-  client: injectedClient,
+  client,
+  mode,
+  onMode,
 }: {
   print: Print;
   registry: Protocol[];
-  client?: TradeClient;
+  client: TradeClient;
+  mode: TradeMode;
+  onMode: (m: TradeMode) => void;
 }) {
+  const devnet = mode === "devnet";
   const [searchParams, setSearchParams] = useSearchParams();
   const paramMarket = searchParams.get("market")?.toUpperCase();
   const initialMarket: SectorId = isSectorId(paramMarket) ? paramMarket : "APPS";
 
-  const [ownedClient] = useState<TradeClient>(() => injectedClient ?? createMockTradeClient(print));
-  const client = injectedClient ?? ownedClient;
-  const version = useSyncExternalStore(
-    cb => client.subscribe(cb),
-    () => client.getVersion()
-  );
+  const subscribe = useCallback((cb: () => void) => client.subscribe(cb), [client]);
+  const version = useSyncExternalStore(subscribe, () => client.getVersion());
 
   const [activeId, setActiveId] = useState<SectorId>(initialMarket);
   const [menu, setMenu] = useState(false);
@@ -68,8 +76,9 @@ export function TradeWorkspace({
     mode: "deposit",
   });
 
-  // Polite status announcement
-  const [statusMsg, setStatusMsg] = useState("");
+  // Polite status announcement, with the transaction it is about when there is one
+  const [status, setStatus] = useState<{ text: string; signature?: string }>({ text: "" });
+  const setStatusMsg = (text: string, signature?: string) => setStatus({ text, signature });
   // counts ladder prefills, so the order ticket can flash its size field on each one
   const [prefills, setPrefills] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -84,8 +93,9 @@ export function TradeWorkspace({
     return () => { document.title = prev; };
   }, [activeId]);
 
-  const { walletName, address, openPicker, disconnect } = useWallet();
-  useEffect(() => client.setTrader(address), [client, address]);
+  const { walletName, address, sender, openPicker, disconnect } = useWallet();
+  // Only Devnet mode hands the client a signer: in Simulation no signing path can be reached.
+  useEffect(() => client.setTrader(address, devnet ? sender ?? undefined : undefined), [client, address, sender, devnet]);
 
   const prevAddress = useRef<string | null>(null);
   const lastName = useRef<string | null>(null);
@@ -99,6 +109,7 @@ export function TradeWorkspace({
   }, [address, walletName]);
 
   const trader = useMemo(() => client.getTrader(), [client, version]);
+  const stale = useMemo(() => client.getStatus().stale, [client, version]);
   const connected = trader.address !== null;
   const markets = useMemo(() => client.getMarkets(), [client, version]);
   const accounts = useMemo(() => client.getAllTraderAccounts(), [client, version]);
@@ -169,28 +180,31 @@ export function TradeWorkspace({
     return client.maxOrderSize(activeId, side, leverage, reduceOnly, previewCol);
   };
 
-  const handleSubmitOrder = (): string | null => {
-    const res = client.placeOrder(
+  const handleSubmitOrder = async (): Promise<string | null> => {
+    const res = await client.placeOrder(
       activeId,
       { side, size: effectiveSize, leverage, maxSlippagePct: maxSlippage, reduceOnly },
       nowTime()
     );
-    if (!res.quote.valid) {
-      return res.quote.error ?? "Order could not be filled.";
+    if (!res.ok) {
+      if (res.signature) setStatusMsg(res.error ?? "Order could not be filled.", res.signature);
+      return res.error ?? "Order could not be filled.";
     }
     setSizeInput("");
     setReduceOnly(false);
+    const fill = res.event ?? { action: res.quote.action, fillPrice: res.quote.fillPrice, fee: res.quote.fee };
     setStatusMsg(
-      `${res.quote.action} ${side === "long" ? "Long" : "Short"} ${effectiveSize.toFixed(2)} ${activeId} at ${res.quote.fillPrice.toFixed(2)} pp (fee ${usd(res.quote.fee)}).`
+      `${fill.action} ${side === "long" ? "Long" : "Short"} ${effectiveSize.toFixed(2)} ${activeId} at ${fill.fillPrice.toFixed(2)} pp (fee ${usd(fill.fee)}).`,
+      res.signature
     );
     return null;
   };
 
-  const handleClosePosition = (id: SectorId) => {
+  const handleClosePosition = async (id: SectorId) => {
     const pos = client.getTraderAccount(id).position;
     if (!pos) return;
     const closeSide: Side = pos.side === "long" ? "short" : "long";
-    const res = client.placeOrder(
+    const res = await client.placeOrder(
       id,
       {
         side: closeSide,
@@ -202,13 +216,15 @@ export function TradeWorkspace({
       },
       nowTime()
     );
-    if (!res.quote.valid) {
-      setStatusMsg(res.quote.error ?? "Position could not be closed.");
+    if (!res.ok) {
+      setStatusMsg(res.error ?? "Position could not be closed.", res.signature);
       return;
     }
-    const netPnl = (res.quote.realizedPnl ?? 0) - res.quote.fee;
+    const fill = res.event ?? res.quote;
+    const netPnl = (fill.realizedPnl ?? 0) - fill.fee;
     setStatusMsg(
-      `Closed ${id} ${pos.side} at ${res.quote.fillPrice.toFixed(2)} pp (net ${netPnl >= 0 ? "+" : "−"}${usd(Math.abs(netPnl))}).`
+      `Closed ${id} ${pos.side} at ${fill.fillPrice.toFixed(2)} pp (net ${netPnl >= 0 ? "+" : "−"}${usd(Math.abs(netPnl))}).`,
+      res.signature
     );
   };
 
@@ -220,17 +236,21 @@ export function TradeWorkspace({
     setStatusMsg(`Prefilled ${tierSide === "long" ? "Long" : "Short"} ${tierSize.toFixed(2)} ${activeId} from pool ladder.`);
   };
 
-  const handleCollateralSubmit = (mode: "deposit" | "withdraw", amount: number): string | null => {
+  const handleCollateralSubmit = async (mode: "deposit" | "withdraw", amount: number): Promise<string | null> => {
     const targetId = colDialog.marketId;
     const ts = nowTime();
-    const res = mode === "deposit"
+    const res = await (mode === "deposit"
       ? client.depositCollateral(targetId, amount, ts)
-      : client.withdrawCollateral(targetId, amount, ts);
-    if (!res.ok) return res.error ?? "Transfer could not be completed.";
+      : client.withdrawCollateral(targetId, amount, ts));
+    if (!res.ok) {
+      if (res.signature) setStatusMsg(res.error ?? "Transfer could not be completed.", res.signature);
+      return res.error ?? "Transfer could not be completed.";
+    }
     setStatusMsg(
       mode === "deposit"
         ? `Deposited ${usd(amount)} USDC into ${targetId} isolated margin.`
-        : `Withdrew ${usd(amount)} USDC from ${targetId} isolated margin.`
+        : `Withdrew ${usd(amount)} USDC from ${targetId} isolated margin.`,
+      res.signature
     );
     return null;
   };
@@ -241,6 +261,8 @@ export function TradeWorkspace({
     <div className="tr-page">
       <SectorSprite />
       <TradeHeader
+        mode={mode}
+        onMode={onMode}
         connected={connected}
         walletAddress={trader.address ?? ""}
         walletUsdc={trader.usdcBalance}
@@ -255,7 +277,14 @@ export function TradeWorkspace({
           {`${activeId} perpetual trading terminal`}
         </h1>
 
-        <MarketTicker activeId={activeId} markets={markets} onSelect={selectMarket} />
+        {stale && (
+          <p className="tr-notice" role="status">
+            Solana devnet did not answer the last refresh. The values below may be out of date; orders and
+            collateral transfers are paused until a refresh succeeds.
+          </p>
+        )}
+
+        <MarketTicker devnet={devnet} activeId={activeId} markets={markets} onSelect={selectMarket} />
 
         <div className="tr-workspace">
           <div className="tr-left-col">
@@ -272,10 +301,12 @@ export function TradeWorkspace({
                 previewQuote={previewQuote}
                 poolCurve={activePoolCurve}
               />
-              <PoolPanel market={activeMarket} depth={activeDepth} onSelectTier={handleSelectTier} />
+              <PoolPanel devnet={devnet} market={activeMarket} depth={activeDepth} onSelectTier={handleSelectTier} />
             </div>
 
             <PortfolioPanel
+              devnet={devnet}
+              blocked={stale}
               connected={connected}
               activeMarketId={activeId}
               print={print}
@@ -292,6 +323,8 @@ export function TradeWorkspace({
           </div>
 
           <OrderTicket
+            devnet={devnet}
+            blocked={stale}
             prefills={prefills}
             connected={connected}
             market={activeMarket}
@@ -318,16 +351,25 @@ export function TradeWorkspace({
       <footer className="tr-statusbar mono" inert={menu}>
         <div className="tr-status-left">
           <span className="tr-status-dot" aria-hidden="true" />
-          <span>Mock devnet · client simulation</span>
+          <span>{devnet ? "Solana devnet · test USDC, no value" : "Simulation · no on-chain transaction"}</span>
           <span className="muted">{`Daily index ${print.data_day}`}</span>
           <Link to="/#verify">Verify records</Link>
         </div>
         <p className="tr-status-msg" role="status" aria-live="polite">
-          {statusMsg}
+          {status.text}
+          {status.signature && (
+            <>
+              {" "}
+              <a href={explorerTx(status.signature)} target="_blank" rel="noreferrer">View transaction</a>
+            </>
+          )}
         </p>
       </footer>
 
       <CollateralDialog
+        devnet={devnet}
+        blocked={stale}
+        onSimulation={() => onMode("simulation")}
         open={colDialog.open}
         initialMode={colDialog.mode}
         marketId={colDialog.marketId}
@@ -342,26 +384,63 @@ export function TradeWorkspace({
 }
 
 export default function Trade() {
+  const [searchParams] = useSearchParams();
+  const mode = modeOf(searchParams.get("mode"));
   return (
-    <WalletProvider>
-      <TradePage />
+    <WalletProvider devnet={mode === "devnet"}>
+      <TradePage mode={mode} />
     </WalletProvider>
   );
 }
 
-function TradePage() {
+function TradePage({ mode }: { mode: TradeMode }) {
   boardLoad ??= loadBoard();
   const board = useLoaded(boardLoad);
   const [menu, setMenu] = useState(false);
   const { openPicker } = useWallet();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  if (board.status === "ready") {
-    return <TradeWorkspace print={board.data[0]} registry={board.data[1]} />;
+  const onMode = useCallback((m: TradeMode) => {
+    const next = new URLSearchParams(searchParams);
+    next.set("mode", m);
+    setSearchParams(next);
+  }, [searchParams, setSearchParams]);
+
+  // One client per mode for the life of the page, so switching back keeps its state.
+  const [clients] = useState<{ simulation?: TradeClient; devnet?: TradeClient }>({});
+  const [devnetFailed, setDevnetFailed] = useState(false);
+  const [, setLoadedDevnet] = useState(0);
+  const print = board.status === "ready" ? board.data[0] : null;
+  if (print && mode === "simulation") clients.simulation ??= createMockTradeClient(print);
+  useEffect(() => {
+    if (!print || mode !== "devnet" || clients.devnet) return;
+    let live = true;
+    import("./chain/devnet")
+      .then(m => {
+        clients.devnet ??= m.createDevnetClient(print);
+        if (live) setLoadedDevnet(n => n + 1);
+      })
+      .catch(() => live && setDevnetFailed(true));
+    return () => { live = false; };
+  }, [print, mode, clients]);
+  const client = clients[mode] ?? null;
+
+  // Subscribing starts the client's refresh loop; status decides between loading, unreachable and the workspace.
+  const subscribe = useCallback((cb: () => void) => (client ? client.subscribe(cb) : () => {}), [client]);
+  useSyncExternalStore(subscribe, () => client?.getVersion() ?? -1);
+  const status = client?.getStatus();
+  const unreachable = mode === "devnet" && (devnetFailed || Boolean(status?.unreachable));
+  const loading = board.status === "loading" || (!unreachable && (!client || Boolean(status?.loading)));
+
+  if (board.status === "ready" && client && !loading && !unreachable) {
+    return <TradeWorkspace key={mode} print={board.data[0]} registry={board.data[1]} client={client} mode={mode} onMode={onMode} />;
   }
 
   return (
     <div className="tr-page">
       <TradeHeader
+        mode={mode}
+        onMode={onMode}
         connected={false}
         walletAddress=""
         walletUsdc={0}
@@ -372,14 +451,14 @@ function TradePage() {
       />
       <main id="trade-main" className="tr-main tr-state-shell" inert={menu}>
         <h1 className="sr-only">REM perpetual trading terminal</h1>
-        {board.status === "loading" && (
-          <div className="tr-loading-grid" aria-label="Loading daily index">
+        {loading && board.status !== "error" && (
+          <div className="tr-loading-grid" aria-label={mode === "devnet" ? "Loading Solana devnet" : "Loading daily index"}>
             <span className="skel" style={{ height: 64 }} />
             <div className="tr-loading-cols">
               <span className="skel" style={{ height: 420 }} />
               <span className="skel" style={{ height: 420 }} />
             </div>
-            <p className="small muted mono">Loading the daily index…</p>
+            <p className="small muted mono">{mode === "devnet" ? "Loading markets from Solana devnet…" : "Loading the daily index…"}</p>
           </div>
         )}
         {board.status === "error" && (
@@ -394,6 +473,30 @@ function TradePage() {
                 Reload page
               </button>
               <Link className="tr-btn-ghost" to="/">Back to landing page</Link>
+            </div>
+          </div>
+        )}
+        {board.status === "ready" && unreachable && (
+          <div className="tr-error-box">
+            <h2>Solana devnet could not be reached</h2>
+            <p className="fail">The markets could not be loaded from Solana devnet, so no market values are shown.</p>
+            <p className="muted small">
+              Try again, or switch to Simulation to trade against a local simulation with no on-chain transaction.
+            </p>
+            <div className="actions">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  if (client?.refresh) client.refresh();
+                  else location.reload();
+                }}
+              >
+                Retry
+              </button>
+              <button type="button" className="tr-btn-ghost" onClick={() => onMode("simulation")}>
+                Simulation
+              </button>
             </div>
           </div>
         )}

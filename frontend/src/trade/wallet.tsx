@@ -1,7 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { getWalletFeature, useWallets, type UiWallet } from "@wallet-standard/react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { getWalletAccountFeature, getWalletFeature, useWallets, type UiWallet, type UiWalletAccount } from "@wallet-standard/react";
+import { getWalletAccountForUiWalletAccount_DO_NOT_USE_OR_YOU_WILL_BE_FIRED as rawAccount } from "@wallet-standard/ui-registry";
+import type { TransactionSender } from "./contract";
 
-// Wallet Standard connection for /trade. Lives outside TradeClient: the client only receives the address.
+// Wallet Standard connection for /trade. Lives outside TradeClient: the client receives the address and,
+// in Devnet mode only, a function that has the wallet sign and send one transaction.
 
 const KEY = "rem.wallet";
 const INSTALL = [
@@ -14,6 +17,8 @@ type WalletState = {
   /** Name of the connected wallet, while an account is connected. */
   walletName: string | null;
   address: string | null;
+  /** Signs and sends a devnet transaction with the connected account; null when it cannot. */
+  sender: TransactionSender | null;
   openPicker: () => void;
   disconnect: () => void;
 };
@@ -45,12 +50,30 @@ type ConnectFeature = {
   connect(input?: { silent?: boolean }): Promise<{ accounts: readonly { address: string }[] }>;
 };
 type DisconnectFeature = { disconnect(): Promise<void> };
+type SignAndSendFeature = {
+  signAndSendTransaction(
+    ...inputs: { account: unknown; chain: string; transaction: Uint8Array }[]
+  ): Promise<readonly { signature: Uint8Array }[]>;
+};
+
+const DEVNET = "solana:devnet";
+const SIGN_AND_SEND = "solana:signAndSendTransaction";
+
+function senderFor(account: UiWalletAccount): TransactionSender | null {
+  if (!account.features.includes(SIGN_AND_SEND) || !account.chains.includes(DEVNET)) return null;
+  const feature = getWalletAccountFeature(account, SIGN_AND_SEND) as SignAndSendFeature;
+  const raw = rawAccount(account);
+  return async transaction => {
+    const [result] = await feature.signAndSendTransaction({ account: raw, chain: DEVNET, transaction });
+    return result.signature;
+  };
+}
 
 function connectFeature(w: UiWallet) {
   return getWalletFeature(w, "standard:connect") as ConnectFeature;
 }
 
-export function WalletProvider({ children }: { children: ReactNode }) {
+export function WalletProvider({ children, devnet }: { children: ReactNode; devnet: boolean }) {
   const wallets = useWallets().filter(isSolana);
   const [chosen, setChosen] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
@@ -60,7 +83,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const silentTried = useRef(false);
 
   const wallet = wallets.find(w => w.name === chosen) ?? null;
-  const address = wallet?.accounts[0]?.address ?? null;
+  const account = wallet?.accounts[0] ?? null;
+  const address = account?.address ?? null;
+  const sender = useMemo(() => (account ? senderFor(account) : null), [account]);
 
   // The wallet removed every account (disconnected the site, or locked): forget it.
   const prevAddress = useRef<string | null>(null);
@@ -125,6 +150,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const value: WalletState = {
     walletName: address ? chosen : null,
     address,
+    sender,
     openPicker: useCallback(() => setOpen(true), []),
     disconnect,
   };
@@ -139,6 +165,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         error={error}
         onConnect={connect}
         onClose={closePicker}
+        devnet={devnet}
       />
     </Ctx.Provider>
   );
@@ -151,7 +178,9 @@ function WalletDialog({
   error,
   onConnect,
   onClose,
+  devnet,
 }: {
+  devnet: boolean;
   open: boolean;
   wallets: readonly UiWallet[];
   pending: string | null;
@@ -232,7 +261,9 @@ function WalletDialog({
         </div>
 
         <p className="small muted tr-dialog-note">
-          Trading here is a simulation. The page reads your address only; it never asks to sign anything.
+          {devnet
+            ? "Trading runs on Solana devnet. Orders and collateral transfers will ask your wallet to sign a devnet transaction; test USDC has no value. Switch your wallet to devnet first."
+            : "Trading here is a simulation. The page reads your address only; it never asks to sign anything."}
         </p>
       </div>
     </dialog>

@@ -5,6 +5,10 @@ import type { SectorId } from "./types";
 type Mode = "deposit" | "withdraw";
 
 type Props = {
+  devnet?: boolean;
+  /** The last refresh failed: transfers wait until one succeeds. */
+  blocked?: boolean;
+  onSimulation?: () => void;
   open: boolean;
   initialMode: Mode;
   marketId: SectorId;
@@ -12,10 +16,13 @@ type Props = {
   collateral: number;
   withdrawable: number;
   onClose: () => void;
-  onSubmit: (mode: Mode, amount: number) => string | null;
+  onSubmit: (mode: Mode, amount: number) => Promise<string | null>;
 };
 
 export function CollateralDialog({
+  devnet = false,
+  blocked = false,
+  onSimulation,
   open,
   initialMode,
   marketId,
@@ -30,6 +37,7 @@ export function CollateralDialog({
   const [mode, setMode] = useState<Mode>(initialMode);
   const [raw, setRaw] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     setMode(initialMode);
@@ -49,6 +57,9 @@ export function CollateralDialog({
   }, [open]);
 
   const maxAmount = mode === "deposit" ? walletUsdc : withdrawable;
+  const usdcLabel = devnet ? "Test USDC" : "Simulated USDC";
+  // Devnet test USDC is not handed out here: without it a deposit cannot happen.
+  const noTestUsdc = devnet && mode === "deposit" && walletUsdc <= 0;
 
   const setPct = (pct: number) => {
     const val = Math.floor(maxAmount * pct * 100) / 100;
@@ -56,10 +67,12 @@ export function CollateralDialog({
     setError(null);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     const amount = Number(raw);
-    const err = onSubmit(mode, amount);
+    setSubmitting(true);
+    const err = await onSubmit(mode, amount).finally(() => setSubmitting(false));
     if (err) {
       setError(err);
       inputRef.current?.focus();
@@ -116,7 +129,7 @@ export function CollateralDialog({
 
         <dl className="tr-dialog-stats mono">
           <div>
-            <dt>Simulated USDC</dt>
+            <dt>{usdcLabel}</dt>
             <dd>{usd(walletUsdc)}</dd>
           </div>
           <div>
@@ -151,10 +164,21 @@ export function CollateralDialog({
           </div>
           <p id="tr-col-hint" className="tr-field-hint muted">
             {mode === "deposit"
-              ? `Available simulated USDC: ${usd(walletUsdc)}`
+              ? `Available ${usdcLabel.toLowerCase()}: ${usd(walletUsdc)}`
               : `Max withdrawable: ${usd(withdrawable)} (excludes unrealized profit)`}
           </p>
           <div className="tr-error-slot" aria-live="polite">
+            {noTestUsdc && (
+              <p className="tr-field-hint">
+                Trading on devnet needs test USDC in this wallet, and this page does not hand it out.{" "}
+                {onSimulation && (
+                  <button type="button" className="tr-link-btn" onClick={onSimulation}>
+                    Use Simulation instead
+                  </button>
+                )}
+              </p>
+            )}
+            {blocked && <p className="tr-field-hint">Transfers are paused until Solana devnet answers again.</p>}
             {error && (
               <p id="tr-col-error" className="tr-field-error fail" role="alert">
                 {error}
@@ -175,8 +199,8 @@ export function CollateralDialog({
           <button type="button" className="tr-btn-ghost" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn-primary">
-            {mode === "deposit" ? "Deposit USDC" : "Withdraw USDC"}
+          <button type="submit" className="btn-primary" disabled={submitting || blocked || noTestUsdc} aria-busy={submitting || undefined}>
+            {submitting ? (devnet ? "Signing and confirming…" : "Submitting…") : mode === "deposit" ? "Deposit USDC" : "Withdraw USDC"}
           </button>
         </div>
       </form>

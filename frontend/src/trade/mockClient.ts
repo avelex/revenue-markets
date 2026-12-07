@@ -121,6 +121,7 @@ function quoteAgainstMarket(
         : "Reduce";
 
   const fail = (errorCode: ProgramErrorCode, error: string): OrderQuoteResult => ({
+    pending: false,
     valid: false,
     errorCode,
     error,
@@ -222,6 +223,7 @@ function quoteAgainstMarket(
   }
 
   return {
+    pending: false,
     valid: errorCode === null,
     errorCode,
     error,
@@ -278,7 +280,12 @@ export class MockTradeClient implements TradeClient {
     };
   }
 
+  getStatus() {
+    return { loading: false, stale: false, unreachable: false };
+  }
+
   // ponytail: keeps only the last address; a map per address if switching back should restore state
+  // The sender is ignored: the simulation never signs.
   setTrader(address: string | null): void {
     if (address === null) {
       if (!this.store.connected) return;
@@ -394,15 +401,12 @@ export class MockTradeClient implements TradeClient {
     return maxOrderContracts(market, position, collateral, side, leverage, reduceOnly);
   }
 
-  placeOrder(id: SectorId, params: OrderRequest, timestamp: string): OrderExecutionResult {
+  async placeOrder(id: SectorId, params: OrderRequest, timestamp: string): Promise<OrderExecutionResult> {
     const quote = this.quoteOrder(id, params);
-    if (!quote.valid) {
-      return { quote, event: null };
-    }
+    const rejected = { ok: false, errorCode: quote.errorCode, error: quote.error, quote, event: null };
+    if (!quote.valid) return rejected;
     const res = engineExecute(this.store, id, params, timestamp);
-    if (!res.quote.valid) {
-      return { quote, event: null };
-    }
+    if (!res.quote.valid) return rejected;
     this.store = res.store;
     const latestFill = this.store.userFills[0];
     const event: TradeFilledEvent = {
@@ -422,10 +426,10 @@ export class MockTradeClient implements TradeClient {
     };
     this.events = [event, ...this.events].slice(0, 100);
     this.emitChange();
-    return { quote, event };
+    return { ok: true, errorCode: null, error: null, quote, event };
   }
 
-  depositCollateral(id: SectorId, amount: number, timestamp = ""): TradeActionResult {
+  async depositCollateral(id: SectorId, amount: number, timestamp = ""): Promise<TradeActionResult> {
     if (!Number.isFinite(amount) || amount <= 0) {
       return { ok: false, errorCode: "InvalidAmount", error: formatProgramError("InvalidAmount") };
     }
@@ -457,7 +461,7 @@ export class MockTradeClient implements TradeClient {
     return { ok: true, errorCode: null, error: null };
   }
 
-  withdrawCollateral(id: SectorId, amount: number, timestamp = ""): TradeActionResult {
+  async withdrawCollateral(id: SectorId, amount: number, timestamp = ""): Promise<TradeActionResult> {
     if (!Number.isFinite(amount) || amount <= 0) {
       return { ok: false, errorCode: "InvalidAmount", error: formatProgramError("InvalidAmount") };
     }

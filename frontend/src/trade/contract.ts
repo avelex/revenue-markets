@@ -35,11 +35,22 @@ export type PerpErrorCode =
   | "StaleOraclePrint"
   | "NotLiquidatable"
   | "FundingAlreadySettled"
-  | "VenueLiquidityExhausted";
+  | "VenueLiquidityExhausted"
+  | "InvalidQuote"
+  | "QuoteCrossesBook"
+  | "BookFull"
+  | "QuoteNotFound"
+  | "QuoteStillBacked"
+  | "WrongMaker"
+  | "InvalidParams"
+  | "Unauthorized";
 
 export type ClientValidationErrorCode =
   | "InvalidAmount"
-  | "InsufficientWalletBalance";
+  | "InsufficientWalletBalance"
+  | "WalletRejected"
+  | "NetworkError"
+  | "OutcomeUnknown";
 
 export type ProgramErrorCode = OracleErrorCode | PerpErrorCode | ClientValidationErrorCode;
 
@@ -65,8 +76,18 @@ export const ALL_PROGRAM_ERROR_CODES: readonly ProgramErrorCode[] = [
   "NotLiquidatable",
   "FundingAlreadySettled",
   "VenueLiquidityExhausted",
+  "InvalidQuote",
+  "QuoteCrossesBook",
+  "BookFull",
+  "QuoteNotFound",
+  "QuoteStillBacked",
+  "WrongMaker",
+  "InvalidParams",
   "InvalidAmount",
   "InsufficientWalletBalance",
+  "WalletRejected",
+  "NetworkError",
+  "OutcomeUnknown",
 ] as const;
 
 export type TradeAction = "Open" | "Increase" | "Reduce" | "Close";
@@ -159,9 +180,9 @@ export type MarketView = {
   dailyIndex: number; // pp
   prevDailyIndex: number; // pp
   dataDay: string;
-  markPrice: number; // pp (venue expectation price)
-  twapMarkPrice: number; // pp
-  fundingRate: number; // signed decimal, capped at ±fundingCap
+  markPrice: number | null; // pp (venue expectation price); null while no two-sided quote is live
+  twapMarkPrice: number | null; // pp
+  fundingRate: number | null; // signed decimal, capped at ±fundingCap; null without a time-weighted mark
   longOiContracts: number;
   shortOiContracts: number;
   openInterestUsd: { longUsd: number; shortUsd: number; totalUsd: number };
@@ -195,7 +216,7 @@ export type DepthLevel = {
 };
 
 export type DepthSnapshot = {
-  markPrice: number; // pp
+  markPrice: number | null; // pp; null while no two-sided quote is live
   indexPrice: number; // pp
   bandLo: number; // pp
   bandHi: number; // pp
@@ -213,6 +234,8 @@ export type OrderRequest = {
 };
 
 export type OrderQuoteResult = {
+  /** The answer is not known yet; `valid` is false until it arrives. */
+  pending: boolean;
   valid: boolean;
   errorCode: ProgramErrorCode | null;
   error: string | null;
@@ -241,12 +264,26 @@ export type TradeActionResult = {
   ok: boolean;
   errorCode: ProgramErrorCode | null;
   error: string | null;
+  /** Signature of the transaction that was sent, when one was. */
+  signature?: string;
 };
 
-export type OrderExecutionResult = {
+export type OrderExecutionResult = TradeActionResult & {
   quote: OrderQuoteResult;
   event: TradeFilledEvent | null;
 };
+
+/**
+ * Signs and sends one transaction, given as wire bytes with empty signature slots,
+ * and resolves with its 64-byte signature. Supplied by the wallet, or by a test keypair.
+ */
+export type TransactionSender = (wireTransaction: Uint8Array) => Promise<Uint8Array>;
+
+/**
+ * `loading`: the first snapshot is not there yet; market reads are not available.
+ * `unreachable`: no snapshot could be loaded. `stale`: the last refresh failed; the snapshot is older.
+ */
+export type ClientStatus = { loading: boolean; stale: boolean; unreachable: boolean };
 
 /** The trader the client acts for: no address while no wallet is connected. */
 export type TraderSnapshot = {
@@ -268,7 +305,8 @@ export type TradeHistoryView = {
 export interface TradeClient {
   getTrader(): TraderSnapshot;
   /** Set by the frontend from the connected wallet account; `null` when none is connected. */
-  setTrader(address: string | null): void;
+  setTrader(address: string | null, sender?: TransactionSender): void;
+  getStatus(): ClientStatus;
   getMarkets(): Record<SectorId, MarketView>;
   getMarket(id: SectorId): MarketView;
   getTraderAccount(id: SectorId): TraderAccountView;
@@ -288,11 +326,13 @@ export interface TradeClient {
     reduceOnly: boolean,
     previewCollateral?: number
   ): number;
-  placeOrder(id: SectorId, params: OrderRequest, timestamp: string): OrderExecutionResult;
-  depositCollateral(id: SectorId, amount: number, timestamp?: string): TradeActionResult;
-  withdrawCollateral(id: SectorId, amount: number, timestamp?: string): TradeActionResult;
+  placeOrder(id: SectorId, params: OrderRequest, timestamp: string): Promise<OrderExecutionResult>;
+  depositCollateral(id: SectorId, amount: number, timestamp?: string): Promise<TradeActionResult>;
+  withdrawCollateral(id: SectorId, amount: number, timestamp?: string): Promise<TradeActionResult>;
   subscribe(listener: () => void): () => void;
   getVersion(): number;
+  /** Optional: reload now, after a failure. */
+  refresh?(): void;
   /** Optional venue-specific capability: constant-product execution curve for vAMM venues. */
   getPoolCurve?(id: SectorId, previewSize?: number): PoolCurveData | null;
 }

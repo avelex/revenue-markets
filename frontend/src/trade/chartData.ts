@@ -6,7 +6,7 @@ import type { MarketState, Position, SectorId, Side, Timeframe, UserFill } from 
 
 type ChartMarket = MarketView | MarketState;
 
-function markPriceOf(market: ChartMarket): number {
+function markPriceOf(market: ChartMarket): number | null {
   return "markPrice" in market ? market.markPrice : poolPriceOf(market);
 }
 

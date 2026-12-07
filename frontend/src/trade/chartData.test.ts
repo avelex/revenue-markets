@@ -134,7 +134,7 @@ describe("TradingView chart data helpers", () => {
     const bundle = buildPriceSeries(print, market);
 
     expect(bundle.hasIndexData).toBe(true);
-    expect(bundle.byDay.get("2026-11-30")?.poolVal).toBeCloseTo(market.markPrice, 6);
+    expect(bundle.byDay.get("2026-11-30")?.poolVal).toBeCloseTo(market.markPrice!, 6);
 
     const pos: Position = { market: "APPS", side: "long", size: 0.5, entryPrice: 31.0, openedAt: "12:00" };
     const lines = buildChartPriceLines(market, pos, 10000, 11.5);

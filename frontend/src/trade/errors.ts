@@ -78,9 +78,29 @@ export function formatProgramError(code: ProgramErrorCode, ctx: ErrorContext = {
       return "Daily index change exceeds the 30% single-day guard for a protected sector.";
     case "InvalidSectorIndex":
       return "Referenced sector slot is outside the supported 32-sector range.";
+    case "InvalidQuote":
+      return "Quote sizes or prices are invalid.";
+    case "QuoteCrossesBook":
+      return "Quote would cross another quote in the market.";
+    case "BookFull":
+      return "Every quote slot of this market is taken.";
+    case "QuoteNotFound":
+      return "This wallet has no quote in this market.";
+    case "QuoteStillBacked":
+      return "The quote is live and backed by collateral; only its owner can cancel it.";
+    case "WrongMaker":
+      return "The best quote changed before the order arrived. Review the preview and submit again.";
+    case "InvalidParams":
+      return "Market parameters are invalid.";
     case "InvalidAmount":
       return "Enter a USDC amount greater than zero.";
     case "InsufficientWalletBalance":
-      return "Amount exceeds your simulated USDC balance.";
+      return "Amount exceeds the USDC balance of your wallet.";
+    case "WalletRejected":
+      return "The request was declined in the wallet. Nothing changed.";
+    case "NetworkError":
+      return "Solana devnet could not be reached. Nothing was sent; try again.";
+    case "OutcomeUnknown":
+      return "No confirmation arrived within 60 seconds. The outcome is unknown; check the transaction.";
   }
 }

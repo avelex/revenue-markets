@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { ORACLE_ERRORS, PERP_ERRORS } from "./chain/errors";
 import { ALL_PROGRAM_ERROR_CODES } from "./contract";
 import { formatProgramError } from "./errors";
 
@@ -20,5 +21,17 @@ describe("canonical program error message mapping", () => {
       formatProgramError("SlippageExceeded", { estimatedFillPp: 31.8, maxSlippagePct: 1.0 })
     ).toContain("31.80 pp");
     expect(formatProgramError("WithdrawalLimitExceeded", { maxWithdrawableUsd: 2250 })).toContain("$2,250.00");
+  });
+
+  test("every error name of both programs has a message", () => {
+    const names = [...ORACLE_ERRORS.values(), ...PERP_ERRORS.values()];
+    expect(ORACLE_ERRORS.size).toBe(6);
+    expect(PERP_ERRORS.size).toBe(23);
+    for (const name of names) {
+      expect(ALL_PROGRAM_ERROR_CODES, `no client code for ${name}`).toContain(name);
+      expect(formatProgramError(name), `no message for ${name}`).toEqual(expect.any(String));
+    }
+    expect(PERP_ERRORS.get(6006)).toBe("OiCapExceeded");
+    expect(ORACLE_ERRORS.get(6001)).toBe("SameAdminAndPublisher");
   });
 });

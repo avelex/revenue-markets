@@ -38,6 +38,8 @@ type Props = {
   priceLines: readonly ChartPriceLine[];
   fillMarkers: readonly ChartFillMarker[];
   onHoverDay: (day: string | null) => void;
+  /** Title of the price series: "Pool" in the simulation, "Mark" on-chain. Read once, when the chart is made. */
+  markTitle?: string;
 };
 
 type ChartTokens = {
@@ -104,7 +106,9 @@ export function TradingViewPriceChart({
   priceLines,
   fillMarkers,
   onHoverDay,
+  markTitle = "Pool",
 }: Props) {
+  const markTitleRef = useRef(markTitle);
   const hostRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const indexSeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
@@ -210,7 +214,7 @@ export function TradingViewPriceChart({
       crosshairMarkerRadius: 5,
       crosshairMarkerBorderColor: tokens.surface,
       crosshairMarkerBackgroundColor: tokens.accent,
-      title: "Pool",
+      title: markTitleRef.current,
     });
 
     const markersPlugin = createSeriesMarkers(poolSeries, []);

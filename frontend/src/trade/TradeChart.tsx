@@ -93,6 +93,8 @@ export function TradeChart({
   }, []);
 
   const spotPool = market.markPrice;
+  // Only the simulation has a pool; on-chain the price line is the maker quote mark.
+  const markLabel = poolCurve ? "Pool" : "Mark";
   const priceBundle = useMemo(() => buildPriceSeries(print, market), [print, market]);
   const priceLines = useMemo(
     () => buildChartPriceLines(market, position, collateral, liquidationIndex),
@@ -124,15 +126,15 @@ export function TradeChart({
   const curveGeo = useMemo(() => {
     if (!W || !poolCurve) return null;
     const L = 16, R = 64, T = 24, B = 32;
-    const { maxQ, buyPts, sellPts } = poolCurve;
-    const allP = [bandLo, bandHi, market.dailyIndex, spotPool, ...buyPts.map(d => d.p), ...sellPts.map(d => d.p)];
+    const { maxQ, buyPts, sellPts, spotPrice: spot } = poolCurve;
+    const allP = [bandLo, bandHi, market.dailyIndex, spot, ...buyPts.map(d => d.p), ...sellPts.map(d => d.p)];
     const minP = Math.min(...allP);
     const maxP = Math.max(...allP);
     const pad = (maxP - minP) * 0.1 || 0.2;
     const { lo, hi, ticks } = niceTicks(Math.max(0, minP - pad), maxP + pad, 5);
     const x = (q: number) => L + ((q + maxQ) / (2 * maxQ || 1)) * (W - L - R);
     const y = (p: number) => T + (H - T - B) * (1 - (p - lo) / (hi - lo || 1));
-    return { L, R, T, B, lo, hi, ticks, maxQ, x, y, buyPts, sellPts };
+    return { L, R, T, B, lo, hi, ticks, maxQ, x, y, buyPts, sellPts, spot };
   }, [W, H, poolCurve, market.dailyIndex, spotPool, bandLo, bandHi]);
 
   // Funding bar chart geometry
@@ -239,7 +241,7 @@ export function TradeChart({
             </span>
             <span className="tr-ro-item">
               <span className="tr-swatch tr-swatch-pool" aria-hidden="true" />
-              <span className="muted">Pool</span>
+              <span className="muted">{markLabel}</span>
               <strong className="tr-accent-text">{activePoint.poolVal != null ? `${activePoint.poolVal.toFixed(2)} pp` : "—"}</strong>
             </span>
             {activePoint.indexVal != null && activePoint.poolVal != null && (
@@ -254,7 +256,7 @@ export function TradeChart({
           <>
             <span className="tr-ro-item">
               <span className="muted">Spot pool</span>
-              <strong className="tr-accent-text">{`${spotPool.toFixed(2)} pp`}</strong>
+              <strong className="tr-accent-text">{spotPool === null ? "No quotes" : `${spotPool.toFixed(2)} pp`}</strong>
             </span>
             <span className="tr-ro-item">
               <span className="muted">Daily index</span>
@@ -311,6 +313,7 @@ export function TradeChart({
             priceLines={priceLines}
             fillMarkers={fillMarkers}
             onHoverDay={setHoverDay}
+            markTitle={markLabel}
           />
         )}
 
@@ -320,7 +323,7 @@ export function TradeChart({
             height={H}
             viewBox={`0 0 ${W} ${H}`}
             role="img"
-            aria-label={`${market.config.id} constant-product virtual pool curve around spot price ${spotPool.toFixed(2)} pp with ±10% price band`}
+            aria-label={`${market.config.id} constant-product virtual pool curve around spot price ${curveGeo.spot.toFixed(2)} pp with ±10% price band`}
           >
             {/* Safe ±10% band zone */}
             <rect
@@ -368,7 +371,7 @@ export function TradeChart({
             />
 
             {/* Current spot point */}
-            <circle cx={curveGeo.x(0)} cy={curveGeo.y(spotPool)} r={5} fill="var(--accent)" stroke="var(--surface)" strokeWidth={2} />
+            <circle cx={curveGeo.x(0)} cy={curveGeo.y(curveGeo.spot)} r={5} fill="var(--accent)" stroke="var(--surface)" strokeWidth={2} />
 
             {/* Active preview point */}
             {previewQuote && previewSize > 0 && (

@@ -9,12 +9,13 @@ const TABS: readonly { id: PoolTab; label: string }[] = [
 ];
 
 type Props = {
+  devnet?: boolean;
   market: MarketView;
   depth: DepthSnapshot;
   onSelectTier: (side: Side, size: number) => void;
 };
 
-export function PoolPanel({ market, depth, onSelectTier }: Props) {
+export function PoolPanel({ devnet = false, market, depth, onSelectTier }: Props) {
   const [tab, setTab] = useState<PoolTab>("ladder");
   const { asks, bids, markPrice, indexPrice, bandLo, bandHi } = depth;
   const bandPct = Math.round(market.config.priceBand * 100);
@@ -34,7 +35,7 @@ export function PoolPanel({ market, depth, onSelectTier }: Props) {
   };
 
   return (
-    <section className="tr-panel tr-pool-panel" aria-label="Virtual pool liquidity and recent trades">
+    <section className="tr-panel tr-pool-panel" aria-label={devnet ? "Maker quote depth and recent trades" : "Virtual pool liquidity and recent trades"}>
       <div className="tr-panel-bar">
         <div className="tr-tabs" role="tablist" aria-label="Pool views">
           {TABS.map((t, i) => (
@@ -50,13 +51,19 @@ export function PoolPanel({ market, depth, onSelectTier }: Props) {
               onClick={() => setTab(t.id)}
               onKeyDown={e => onTabKey(e, i)}
             >
-              {t.label}
+              {devnet && t.id === "ladder" ? "Depth" : t.label}
             </button>
           ))}
         </div>
       </div>
 
-      {tab === "ladder" && (
+      {tab === "ladder" && devnet && asks.length === 0 && bids.length === 0 && (
+        <div className="tr-empty" role="tabpanel" id="tr-pool-panel-ladder" aria-labelledby="tr-pool-tab-ladder">
+          <p>{markPrice === null ? "No quotes. No maker has a live quote in this market, so no order can fill yet." : "No single quote covers these sizes yet."}</p>
+        </div>
+      )}
+
+      {tab === "ladder" && !(devnet && asks.length === 0 && bids.length === 0) && (
         <div
           className="tr-ladder"
           role="tabpanel"
@@ -95,7 +102,7 @@ export function PoolPanel({ market, depth, onSelectTier }: Props) {
 
           <div className="tr-ladder-mid">
             <div className="tr-ladder-mid-row">
-              <span className="mono tr-ladder-spot">{`${markPrice.toFixed(2)} pp`}</span>
+              <span className="mono tr-ladder-spot">{markPrice === null ? "No quotes" : `${markPrice.toFixed(2)} pp`}</span>
               <span className="mono small muted">{`Index ${indexPrice.toFixed(2)} pp`}</span>
             </div>
             <div className="tr-ladder-band mono muted">
@@ -139,9 +146,12 @@ export function PoolPanel({ market, depth, onSelectTier }: Props) {
           id="tr-pool-panel-trades"
           aria-labelledby="tr-pool-tab-trades"
         >
+          {devnet && (
+            <p className="tr-ladder-note muted mono">Fills made from this page since it was loaded.</p>
+          )}
           {market.recentTrades.length === 0 ? (
             <div className="tr-empty">
-              <p>No recent pool fills for this market yet.</p>
+              <p>{devnet ? "No fills from this page yet. Other traders' fills are not listed on devnet." : "No recent pool fills for this market yet."}</p>
             </div>
           ) : (
             <>

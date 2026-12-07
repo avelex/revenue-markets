@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-REM: perpetual markets on Solana where a trader goes long or short a sector's share of protocol revenue. The repository holds the data pipeline that produces the daily sector index, the web application that shows it, and the two on-chain programs in `onchain/`: `oracle-print` publishes the daily index and `perp-market` trades against it. The programs have no tests and are not wired to the page: `/trade` still runs on the local simulation in `frontend/src/trade/mockClient.ts`.
+REM: perpetual markets on Solana where a trader goes long or short a sector's share of protocol revenue. The repository holds the data pipeline that produces the daily sector index, the web application that shows it, and the two on-chain programs in `onchain/`: `oracle-print` publishes the daily index and `perp-market` trades against it. The programs are tested end to end by a local-validator scenario that drives the page's on-chain client (`frontend/src/trade/chain/`). `/trade` runs in one of two modes: `Devnet` (that client, against the programs on devnet) or `Simulation` (the local simulation in `frontend/src/trade/mockClient.ts`).
 
 ## Commands
 
@@ -42,7 +42,12 @@ On-chain programs (`onchain/`, Rust, Anchor 1.2.2, Solana CLI 4.1.2):
 ```sh
 cargo check --manifest-path onchain/Cargo.toml   # type-check both programs, no Anchor CLI needed
 cd onchain && anchor build                       # target/deploy/*.so and target/idl/*.json
+pnpm --dir frontend gen:chain                    # after anchor build: program clients from target/idl into frontend/src/trade/chain/generated
+cd onchain && anchor localnet --skip-build       # local validator with both programs, on 127.0.0.1:8899
+REM_LOCALNET=1 pnpm --dir frontend exec vitest run src/trade/chain/localnet.test.ts   # bootstrap it, then deposit, quote, open, reduce, close, withdraw
 ```
+
+The local scenario needs a fresh validator: it creates the oracle and the markets, which exist once per cluster. Restart `anchor localnet` before running it again. Without `REM_LOCALNET`, `pnpm --dir frontend test` skips it and makes no network request. `src/trade/chain/seed.test.ts` (`REM_SEED=devnet`) runs the same bootstrap once against devnet and spends the deployer's devnet SOL.
 
 `anchor build` needs the Anchor CLI version pinned in `onchain/Anchor.toml`; without it the command stops with `anchor-cli 1.2.2 ... is not installed` and `avm install 1.2.2` fixes that.
 
@@ -58,7 +63,7 @@ data/<day>/rows.jsonl     one revenue row per protocol and day; data/<day>/tx/<i
         |  indexer/index.py (+ merkle.py)
 data/<day>/index.json     sector indexes, Merkle root over the 14-day window, window revenue, history
         |  symlinks frontend/public/data and frontend/public/registry
-frontend/                 reads those files with fetch; no API, no RPC, no key
+frontend/                 reads those files with fetch; on /trade in Devnet mode also a Solana RPC endpoint; no key
 ```
 
 Rules that are not visible from one file:
@@ -72,12 +77,14 @@ Rules that are not visible from one file:
 
 ### Frontend
 
-Vite, React 19, TypeScript, React Router: `/` is the landing page, `/trade` a placeholder for the trading page, anything else a not-found page.
+Vite, React 19, TypeScript, React Router: `/` is the landing page, `/trade` the trading page (loaded on demand), anything else a not-found page.
 
 - `landing/Landing.tsx` is the only place that loads data at start. Blocks receive a `Loaded<T>` (`loading`, `error` or `ready`) as props and do not call `fetch`, so a block can be rendered with fixture data from outside. `Verify` loads on demand and takes its loaders as props with real defaults.
 - Styles are one global `src/styles.css` with CSS custom properties as tokens; class names in JSX refer to it. No CSS modules, no Tailwind, no component library.
 - Charts are hand-drawn SVG. `components/LineChart.tsx` draws at the measured width of its container (`useWidth`), so one SVG unit is one CSS pixel and text keeps its size. Follow that for new charts; a fixed `viewBox` scaled by CSS shrinks labels on phones.
 - `frontend/public/data` and `registry` are symlinks to the repository root. The build copies their targets into `dist/`.
+- `/trade` runs in one of two modes, picked by the `mode` query parameter and otherwise by `TRADE_MODE` in `config.ts`. `Simulation` uses `trade/mockClient.ts` and makes no network request beyond the data files. `Devnet` imports `trade/chain/devnet.ts` with `import()`, so `/` and Simulation never download Solana code; that client reads `DEVNET_RPC` and gets transactions signed by the wallet. The page holds no key. `VITE_RPC_URL`, `VITE_TEST_USDC_MINT` and `VITE_VIEW_PAYER` point a development server at a local validator.
+- Both clients implement `TradeClient` in `trade/contract.ts`: reads are synchronous from a snapshot, writes return promises. `trade/chain/generated/` is rendered by `gen:chain` and is not edited by hand.
 
 ## Specs come first
 
