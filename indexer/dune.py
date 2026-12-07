@@ -12,6 +12,15 @@ ROOT = Path(__file__).parent.parent
 API = "https://api.dune.com/api/v1"
 
 
+class Rejected(RuntimeError):
+    """The service ran the query, or read the request, and reported it as failed: the row is marked missing."""
+
+
+class Unavailable(RuntimeError):
+    """The service could not be reached or did not finish, and every cause that is not known to be a rejection:
+    no row is written, so that a later run creates it (spec: revenue-indexer)."""
+
+
 def key():
     if os.environ.get("DUNE_API_KEY"):
         return os.environ["DUNE_API_KEY"]
@@ -31,15 +40,17 @@ def call(method, path, body=None):
             if e.code == 429 and attempt < 3:    # refused before it started, so repeating a POST is safe too
                 time.sleep(20)
                 continue
-            raise RuntimeError(f"{method} {path}: HTTP {e.code} {e.read().decode()[:300]}") from None
+            kind = Rejected if e.code == 400 else Unavailable    # 400: the service read the request and refused it
+            raise kind(f"{method} {path}: HTTP {e.code} {e.read().decode()[:300]}") from None
         except (OSError, http.client.HTTPException) as e:
             if method != "GET" or attempt == 3:    # a repeated POST would start, and charge for, a second run
-                raise RuntimeError(f"{method} {path}: {e!r}") from None
+                raise Unavailable(f"{method} {path}: {e!r}") from None
             time.sleep(2 ** attempt)
 
 
 def run_sql(sql, performance="medium", timeout=900):
-    """Execute SQL text; returns (rows, credits). Raises RuntimeError when the execution does not complete."""
+    """Execute SQL text; returns (rows, credits). Raises Rejected when the service reports the execution as failed,
+    Unavailable when it cannot be reached or does not complete in time."""
     ex = call("POST", "/sql/execute", {"sql": sql, "performance": performance})["execution_id"]
     end = time.time() + timeout
     while time.time() < end:
@@ -47,10 +58,10 @@ def run_sql(sql, performance="medium", timeout=900):
         if st["state"] == "QUERY_STATE_COMPLETED":
             break
         if st["state"] in ("QUERY_STATE_FAILED", "QUERY_STATE_CANCELLED", "QUERY_STATE_EXPIRED"):
-            raise RuntimeError(f"{st['state']}: {st.get('error')}")
+            raise Rejected(f"{st['state']}: {st.get('error')}")
         time.sleep(3)
     else:
-        raise RuntimeError("timed out waiting for " + ex)
+        raise Unavailable("timed out waiting for " + ex)
     return fetch_rows(lambda offset: page(ex, offset)), st.get("execution_cost_credits")
 
 
@@ -65,7 +76,7 @@ def page(ex, offset):
                 data += chunk
     except urllib.error.HTTPError as e:
         if e.code != 429 and e.code < 500:
-            raise RuntimeError(f"results of {ex}: HTTP {e.code} {e.read().decode()[:300]}") from None
+            raise Unavailable(f"results of {ex}: HTTP {e.code} {e.read().decode()[:300]}") from None
     except http.client.IncompleteRead as e:
         data += e.partial
     except (OSError, http.client.HTTPException):
@@ -101,7 +112,7 @@ def fetch_rows(get, tries=6, wait=5):
             rows += got
             failed = 0 if got else failed + 1
             if failed == tries:
-                raise RuntimeError(f"results cut off {tries} times in a row without a row")
+                raise Unavailable(f"results cut off {tries} times in a row without a row")
             time.sleep(wait)
             continue
         rows += res["result"]["rows"]
@@ -128,9 +139,61 @@ def test():
     try:
         fetch_rows(lambda off: "", wait=0)
         raise SystemExit("a dead connection was accepted")
-    except RuntimeError:
+    except Unavailable:
         pass
+    classes()
     print("dune: all checks passed")
+
+
+def classes():
+    """Which failure is a rejection and which leaves the service unreachable, with the network replaced."""
+    import io
+    global key, time
+    real = urllib.request.urlopen, key, time
+    answers, posts = [], []
+
+    class Quiet:
+        time, sleep = staticmethod(lambda: clock[0]), staticmethod(lambda s: clock.__setitem__(0, clock[0] + s))
+
+    def fake(req, timeout=0):
+        posts.append(req.get_method())
+        a = answers.pop(0)
+        if isinstance(a, BaseException):
+            raise a
+        return io.BytesIO(json.dumps(a).encode())
+    http_error = lambda code: urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(b"body"))
+    clock = [0]
+    urllib.request.urlopen, key, time = fake, (lambda: "k"), Quiet
+    try:
+        for first, want in ((http_error(400), Rejected), (http_error(503), Unavailable), (http_error(402), Unavailable),
+                            (OSError("down"), Unavailable)):
+            answers[:], posts[:] = [first], []
+            got = None
+            try:
+                run_sql("select 1")
+            except RuntimeError as e:
+                got = type(e)
+            assert got is want and posts == ["POST"], (first, got, posts)      # the execution is never sent twice
+        answers[:] = [{"execution_id": "x"}, {"state": "QUERY_STATE_FAILED", "error": "syntax"}]
+        try:
+            run_sql("select 1")
+            raise SystemExit("a failed execution was accepted")
+        except Rejected:
+            pass
+        answers[:] = [{"execution_id": "x"}] + [{"state": "QUERY_STATE_EXECUTING"}] * 400
+        try:
+            run_sql("select 1", timeout=30)
+            raise SystemExit("an execution that never completes was accepted")
+        except Unavailable:
+            pass
+        answers[:] = [http_error(429)] * 4                                       # refused before it started, four times
+        try:
+            run_sql("select 1")
+            raise SystemExit("a refused execution was accepted")
+        except Unavailable:
+            pass
+    finally:
+        urllib.request.urlopen, key, time = real
 
 
 if __name__ == "__main__":

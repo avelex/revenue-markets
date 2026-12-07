@@ -1,0 +1,3 @@
+{
+  "rewrites": [{ "source": "/((?!data/|registry/|assets/).*)", "destination": "/index.html" }]
+}

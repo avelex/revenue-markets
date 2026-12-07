@@ -60,6 +60,16 @@ python3 indexer/index.py --latest <day>         # the page shows that day from i
 
 Both send devnet transactions; do not run them to "check something" (`REM_DRY_RUN=1` sends nothing). They never create a key and never take the admin key.
 
+The daily run does the whole sequence for every due data day (the days after `data/latest.json`, up to two days before today in UTC), oldest first:
+
+```sh
+python3 indexer/daily.py --test
+python3 indexer/daily.py --dry-run      # due days and steps; no query, no transaction, no file
+python3 indexer/daily.py                # spends Dune credits, sends devnet transactions, commits and pushes data/ to main
+```
+
+`.github/workflows/daily.yml` runs it at 02:00 UTC with the secrets of the `Publisher` environment: `DUNE_API_KEY`, `REM_PUBLISHER_KEY`, `REM_MAKER_A_KEY`, `REM_MAKER_B_KEY` (the `VERCEL_*` secrets there are unused). Vercel deploys every push to `main` to https://rem-kohl.vercel.app/; `frontend/vercel.json` holds the rewrite for `/trade`.
+
 The local scenario needs a fresh validator: it creates the oracle and the markets, which exist once per cluster. Restart `anchor localnet` before running it again. Without `REM_LOCALNET`, `pnpm --dir frontend test` skips it and makes no network request. `src/trade/chain/seed.test.ts` (`REM_SEED=devnet`) runs the same bootstrap once against devnet and spends the deployer's devnet SOL.
 
 `anchor build` needs the Anchor CLI version pinned in `onchain/Anchor.toml`; without it the command stops with `anchor-cli 1.2.2 ... is not installed` and `avm install 1.2.2` fixes that.
@@ -85,6 +95,9 @@ Rules that are not visible from one file:
 - **A rule's identity is the hash of the text Dune returns**, not of the local `.sql` file. After the first print a changed rule is a new rule with its own query and `effective_from`; `publish.py --before-launch` is the only in-place rewrite.
 - **`SECTORS` in `registry/check.py` is append-only.** Its order is the tie-break of index rounding and the order of the print.
 - **Index values are integers in units of 0.0001 percentage point** (313508 is 31.35 pp) and the sectors sum to 1,000,000.
+- **The order of a data day is fixed** (`STEPS` in `indexer/daily.py`): records, index, check, push of `data/<day>`, print, pointer, push of the pointer, keeper. Records are public before the print; the page moves only after it.
+- **A day that cannot be finished blocks the later days.** Prints go in increasing order and a skipped day is never published later, so giving a day up is a person's decision: admin override for a guard refusal, `daily.py --from <later day>`, or `rows.py <day>` without `--strict`.
+- **An unreachable Dune writes no record in the daily run** (`rows.py --strict`, `Unavailable` in `dune.py`); only a query the service rejected (`Rejected`) or a hash mismatch marks a record missing. Without `--strict` every failure marks it missing, and a record is never rewritten.
 - **The window is 14 days.** `WINDOW` exists in both `indexer/index.py` and `frontend/src/config.ts`.
 - **The page shows the day `data/latest.json` names**, read before the index file (`latestPrint()` in `lib/data.ts`); no day is built into the page. `index.py --latest <day>` moves the pointer. `localnet.test.ts` keeps its own fixed day.
 

@@ -1,0 +1,84 @@
+# The daily run (spec: daily-operations): every due data day from chain data to the print and the page.
+# The steps and their order are in indexer/daily.py; this file adds the schedule, the tools and the keys.
+name: daily
+
+on:
+  schedule:
+    - cron: "0 2 * * *" # 02:00 UTC; the data day is two days back
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: List the due days and their steps; run no query, send nothing, change no file
+        type: boolean
+        default: false
+      from_day:
+        description: First data day to handle (YYYY-MM-DD); gives up the days before it. Empty for the day after the pointer
+        type: string
+        default: ""
+
+concurrency:
+  group: daily
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: Publisher # where the secrets are; the admin key is not among them
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm --dir frontend install --frozen-lockfile
+
+      - name: Operator keys
+        env:
+          PUBLISHER: ${{ secrets.REM_PUBLISHER_KEY }}
+          MAKER_A: ${{ secrets.REM_MAKER_A_KEY }}
+          MAKER_B: ${{ secrets.REM_MAKER_B_KEY }}
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s' "$PUBLISHER" > "$RUNNER_TEMP/keys/publisher.json"
+          printf '%s' "$MAKER_A" > "$RUNNER_TEMP/keys/maker-a.json"
+          printf '%s' "$MAKER_B" > "$RUNNER_TEMP/keys/maker-b.json"
+          echo "REM_KEYS=$RUNNER_TEMP/keys" >> "$GITHUB_ENV"
+          # each file is a 64-number keypair; say only whether it is, never what it holds
+          python3 - <<'PY'
+          import json, os, sys
+          for name in ("publisher", "maker-a", "maker-b"):
+              try:
+                  ok = len(json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "keys", name + ".json")))) == 64
+              except ValueError:
+                  ok = False
+              print(name, "key file:", "ok" if ok else "not a 64-number keypair")
+              if not ok:
+                  sys.exit(1)
+          PY
+
+      - name: Daily run
+        env:
+          DUNE_API_KEY: ${{ secrets.DUNE_API_KEY }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          FROM_DAY: ${{ inputs.from_day }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          args=()
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          if [ -n "$FROM_DAY" ]; then args+=(--from "$FROM_DAY"); fi
+          python3 indexer/daily.py "${args[@]}"

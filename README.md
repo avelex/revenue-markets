@@ -32,7 +32,8 @@ The short description of the idea is in the [one-pager](One-Pager.md). This file
 | Daily index | Data day 2026-11-30, Merkle root `ec3ade5c…6305` |
 | Programs | `oracle-print` and `perp-market` deployed on Solana devnet on 2026-12-07 |
 | Markets | 7 of the 11 sectors have a perpetual market on devnet |
-| Web application | Landing page at `/`, trading page at `/trade` (Devnet or Simulation mode) |
+| Web application | Landing page at `/`, trading page at `/trade` (Devnet or Simulation mode), published at https://rem-kohl.vercel.app/ |
+| Daily run | `indexer/daily.py`, started every day at 02:00 UTC by GitHub Actions |
 
 Nothing is deployed on mainnet. Test USDC on devnet has no value.
 
@@ -56,11 +57,12 @@ flowchart LR
     PM["perp-market<br/>markets, quotes, positions"]
     VAULT[("USDC vault per market")]
   end
-  subgraph web["frontend (Vite, React)"]
+  subgraph web["frontend (Vite, React), published by Vercel"]
     LAND["/ landing page"]
     TRADE["/trade trading page"]
   end
   WALLET(["Wallet"])
+  DAILY["indexer/daily.py<br/>GitHub Actions, 02:00 UTC"]
 
   RULES -- "published by indexer/publish.py" --> DUNE
   REG --> ROWS
@@ -73,6 +75,8 @@ flowchart LR
   INDEX -- fetch --> LAND
   INDEX -- fetch --> TRADE
   TRADE -- "RPC reads, view simulations" --> PM
+  DAILY -. "runs each due data day" .-> ROWS
+  DAILY -. "publish_print, then keeper" .-> OP
   TRADE -- "transaction to sign" --> WALLET -- "signed transaction" --> PM
 ```
 
@@ -85,6 +89,7 @@ flowchart LR
 | `oracle-print` | `onchain/programs/oracle-print` | Stores one immutable print per data day: index values and Merkle root |
 | `perp-market` | `onchain/programs/perp-market` | Collateral, maker quotes, orders, funding and liquidation against the print |
 | Web application | `frontend/` | Shows the index and its records, and trades through the wallet |
+| Daily run | `indexer/daily.py`, `.github/workflows/daily.yml` | Takes each due data day through records, index, print, pointer and keeper, in that order |
 
 The page holds no key. In Devnet mode the Solana code is loaded with `import()`, so the landing page and the Simulation mode never download it.
 
@@ -474,9 +479,28 @@ python3 indexer/index.py --latest 2026-12-01                       # the page sh
 
 The commands read `publisher.json`, `maker-a.json` and `maker-b.json` from `onchain/.keys/` (or `REM_KEYS`), never create a key and never read the admin key. `REM_RPC` replaces the devnet endpoint and `REM_DRY_RUN=1` works for both commands. A maker whose collateral no longer covers its quote needs test USDC minted and deposited by the admin, by hand.
 
+### The daily run
+
+One command does all of the above for every data day that is due, oldest first: the days after the one `data/latest.json` names, up to two days before the current UTC day.
+
+```sh
+python3 indexer/daily.py --dry-run             # the due days and their steps; no query, no transaction, no file
+python3 indexer/daily.py                       # run them; needs DUNE_API_KEY and the operator keys
+python3 indexer/daily.py --from 2026-12-03     # start at that day and give up the days before it
+```
+
+Per day, in this order: revenue records, index file, check, commit and push of `data/<day>`, `publish_print`, pointer, commit and push of `data/latest.json`, keeper. So the records are public before the print commits to them, and the page moves to a day only after its print is on-chain. The run stops at the first step that fails and says which day and step; every step is safe to repeat, so the next run continues from there. It handles at most three days (`--max-days`) and does not start a day that needs queries when more than 3,600 Dune credits are used in the billing period (`--credit-cap`). `--no-push` commits without pushing.
+
+`.github/workflows/daily.yml` starts it every day at 02:00 UTC and by hand, with a dry-run switch and a first day. It takes the Dune key and the publisher and maker keys from the secrets of the repository's `Publisher` environment and writes the key files outside the checkout. The site is published by Vercel on every push to `main`, so the run's push of the pointer is what shows a new day.
+
+In the daily run a query service that cannot be reached writes no revenue record (`rows.py --strict`): the day stays incomplete and the next run creates what is absent. A record is marked missing only when the service ran the query and reported it failed, or when the query text does not match the rule's hash.
+
+A day that cannot be finished blocks the days after it, because prints are published in increasing order and a skipped day is never published later. The ways out are a person's decision: the admin override for a refusal of the daily move guard, `--from <later day>` to give the day up, or `python3 indexer/rows.py <day>` without `--strict` to accept unreachable queries as missing.
+
 ## Trust assumptions and limits
 
 - **Devnet only.** Test USDC has no value. The programs are upgradeable and the upgrade authority is a single key.
+- **Automation holds hot keys.** The scheduled run signs with the publisher key and the two maker keys, kept as GitHub environment secrets. They are devnet keys. The admin key is not available to automation, so nothing scheduled can override the move guard, change a market or upgrade a program.
 - **One publisher.** A print is whatever the publisher key signs, within the on-chain checks: one print per data day, increasing days, values summing to 1,000,000, and no guarded sector moving more than 30% in a day. The admin key can override the move limit. The program does not verify the Merkle root; the root makes a wrong print detectable by anyone who rebuilds it from the records, not impossible.
 - **One admin.** The admin creates markets, changes their risk parameters, pauses them and funds the insurance funds. The listing rule (weekly move times leverage below 95%) is applied by the admin and is not checked by the program.
 - **Dune is the data source.** A revenue record is the result of a public query over Dune's chain tables. The rule's text is pinned by hash, the tables are not: a third party can rerun the query, and can check the transactions of a list against the chain independently of Dune.

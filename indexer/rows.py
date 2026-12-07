@@ -1,6 +1,8 @@
 """Daily revenue rows and transaction lists (specs: revenue-indexer, protocol-registry, oracle-print).
 
 python3 indexer/rows.py 2026-11-28 [protocol id ...]    writes data/<day>/rows.jsonl and data/<day>/tx/<id>.jsonl
+python3 indexer/rows.py --strict 2026-11-28 [...]       the same, but a query service that cannot be reached writes no
+                                                        row: the day stays incomplete and the exit status is non-zero
 python3 indexer/rows.py --check-texts                   fails when a published query text differs from its rule's hash
 python3 indexer/rows.py --test
 
@@ -16,6 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "registry"))
 from check import SECTORS
+from dune import Unavailable
 
 LIST_LIMIT = 1_000     # also in rules/common.sql
 
@@ -77,8 +80,9 @@ def check_text(pid, rule, text):
     return text if sha256(text.encode()).hexdigest() == rule["sha256"] else None
 
 
-def build_day(entries, day, run, out, only=()):
-    """run(entry, sql) -> result rows, raises RuntimeError. Writes the missing rows of the day."""
+def build_day(entries, day, run, out, only=(), left=None):
+    """run(entry, sql) -> result rows, raises RuntimeError. Writes the missing rows of the day. With a list in `left`
+    (strict), a protocol whose query service is Unavailable gets no row and its id is appended to the list."""
     out.mkdir(parents=True, exist_ok=True)
     path = out / "rows.jsonl"
     done = {json.loads(l)["protocol"] for l in path.read_text().splitlines()} if path.exists() else set()
@@ -96,6 +100,9 @@ def build_day(entries, day, run, out, only=()):
                     print(e["id"], day, "published text does not match the rule's hash", file=sys.stderr)
             except RuntimeError as err:
                 print(e["id"], day, "query failed:", str(err)[:150], file=sys.stderr)
+                if left is not None and isinstance(err, Unavailable):
+                    left.append(e["id"])
+                    continue
         row, lines = build_row(e, day, sha, result)
         if lines is not None:
             (out / "tx").mkdir(exist_ok=True)
@@ -165,6 +172,25 @@ def test():
             assert json.loads(rows[0])["missing"] and "revenue_usd" not in json.loads(rows[0])
             again = build_day([e], "2026-11-28", lambda e, s: [end], Path(d))
             assert again == rows
+            # strict: an unreachable service writes no row, the other protocol's row is kept, a later run adds only the absent one
+            def down(e, sql):
+                if e["id"] == "2":
+                    raise Unavailable("forced")
+                return [end]
+            two, left = [e, e | {"id": "2"}], []
+            first = build_day(two, "2026-11-29", down, Path(d) / "s", left=left)
+            assert left == ["2"] and [json.loads(r)["protocol"] for r in first] == ["1"]
+            later = build_day(two, "2026-11-29", lambda e, s: [end], Path(d) / "s", left=left)
+            assert later[0] == first[0] and [json.loads(r)["protocol"] for r in later] == ["1", "2"] and left == ["2"]
+            # not strict: the operator accepts the gap and the row is marked missing
+            gap = build_day(two, "2026-11-30", down, Path(d) / "g")
+            assert [json.loads(r)["missing"] for r in gap] == [False, True]
+            # a rejected query is a missing row in both modes
+            from dune import Rejected
+            def refused(e, sql):
+                raise Rejected("forced")
+            left = []
+            assert json.loads(build_day([e], "2026-12-01", refused, Path(d) / "r", left=left)[0])["missing"] and left == []
         finally:
             rule_text = orig
     assert dumps(row) == dumps(json.loads(dumps(row)))
@@ -186,6 +212,9 @@ if __name__ == "__main__":
         sys.exit(bool(bad))
     else:
         from dune import run_sql
-        day, only = sys.argv[1], set(sys.argv[2:])
+        args = [a for a in sys.argv[1:] if a != "--strict"]
+        day, only, left = args[0], set(args[1:]), [] if "--strict" in sys.argv else None
         entries = json.loads((ROOT / "registry/protocols.json").read_text())
-        build_day(entries, day, lambda e, sql: run_sql(sql)[0], ROOT / "data" / day, only)
+        build_day(entries, day, lambda e, sql: run_sql(sql)[0], ROOT / "data" / day, only, left)
+        if left:
+            sys.exit(f"{day} is incomplete: the query service could not be reached for {' '.join(left)}")
