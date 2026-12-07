@@ -31,7 +31,7 @@
 ## 7. Devnet
 
 - [x] 7.1 With the owner's go-ahead for each command, deploy `test-faucet` to devnet with the deployer key and run the seed (`REM_SEED=devnet`), which mints the reserve and hands the mint authority over; verify on a devnet explorer that the mint authority of `5BCHabUUzLc6hu82zSuu6oXg5L5aXNNw1749mq1h7gim` is the program address of `test-faucet` and the deployer holds the reserve
-- [ ] 7.2 On the deployed page, claim and deposit with a fresh wallet in `Devnet` mode; verify the wallet shows 10,000 test USDC after the claim and the market shows the deposited collateral
+- [x] 7.2 On the deployed page, claim and deposit with a fresh wallet in `Devnet` mode; verify the wallet shows 10,000 test USDC after the claim and the market shows the deposited collateral
 
 ## Workflow follow-up
 

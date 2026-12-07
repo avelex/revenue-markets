@@ -583,6 +583,7 @@ The project uses OpenSpec: a spec is the behavior contract of a capability, and 
 | [`oracle-print`](openspec/specs/oracle-print/spec.md) | The on-chain print and the Merkle tree |
 | [`perp-market`](openspec/specs/perp-market/spec.md) | Margin, quotes, orders, funding, liquidation |
 | [`program-interface`](openspec/specs/program-interface/spec.md) | The contract between the trading client and the programs |
+| [`test-faucet`](openspec/specs/test-faucet/spec.md) | The devnet program that hands out test USDC |
 | [`trading-page`](openspec/specs/trading-page/spec.md) | `/trade` in both modes |
 | [`landing-page`](openspec/specs/landing-page/spec.md) | `/` |
 | [`web-app`](openspec/specs/web-app/spec.md) | Which address serves which page, navigation, the not-found page |
