@@ -20,7 +20,8 @@ export type OracleErrorCode =
   | "InvalidIndexSum"
   | "NonIncreasingDay"
   | "DailyMoveGuardExceeded"
-  | "InvalidSectorIndex";
+  | "InvalidSectorIndex"
+  | "DataDayNotFinished";
 
 export type PerpErrorCode =
   | "SectorNotGuarded"
@@ -66,6 +67,7 @@ export const ALL_PROGRAM_ERROR_CODES: readonly ProgramErrorCode[] = [
   "NonIncreasingDay",
   "DailyMoveGuardExceeded",
   "InvalidSectorIndex",
+  "DataDayNotFinished",
   "SectorNotGuarded",
   "BelowMinLot",
   "PositionFlipRejected",
@@ -400,7 +402,8 @@ export function initialMarginUnits(sizeUnits: bigint, priceUnits: bigint, maxLev
 
 /**
  * Exact withdrawable collateral in USDC base units (1e6):
- * max(0, collateral + min(0, unrealizedPnlAtIndex) - initialMarginAtEntry).
+ * max(0, collateral + min(0, pending + unrealizedPnlAtIndex) - initialMarginAtEntry).
+ * `pendingUnits` is a gain the settlement pool has not paid yet: it offsets an open loss and cannot be withdrawn.
  */
 export function withdrawableUnits(
   collateralUnits: bigint,
@@ -408,10 +411,11 @@ export function withdrawableUnits(
   entryPriceUnits: bigint,
   indexPriceUnits: bigint,
   side: Side,
-  maxLeverage: number
+  maxLeverage: number,
+  pendingUnits = 0n
 ): bigint {
   if (sizeUnits <= 0n) return collateralUnits > 0n ? collateralUnits : 0n;
-  const upnl = unrealizedPnlUnits(sizeUnits, entryPriceUnits, indexPriceUnits, side);
+  const upnl = pendingUnits + unrealizedPnlUnits(sizeUnits, entryPriceUnits, indexPriceUnits, side);
   const loss = upnl < 0n ? upnl : 0n;
   const initMargin = initialMarginUnits(sizeUnits, entryPriceUnits, maxLeverage);
   const avail = collateralUnits + loss - initMargin;

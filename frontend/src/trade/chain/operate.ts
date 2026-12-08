@@ -1,4 +1,4 @@
-import type { Address, KeyPairSigner, Rpc, SolanaRpcApi } from "@solana/kit";
+import { getBase58Decoder, getBase64Encoder, type Address, type Base58EncodedBytes, type KeyPairSigner, type Rpc, type SolanaRpcApi } from "@solana/kit";
 import { MARKET_IDS } from "../../config";
 import { MARKET_CONFIGS } from "../markets";
 import { PERP_ERRORS } from "./errors";
@@ -11,7 +11,16 @@ import {
   getPublishPrintInstructionAsync,
   type OracleConfig,
 } from "./generated/oraclePrint";
-import { findMarketPda, getSettleFundingInstructionAsync, PERP_MARKET_ERROR__FUNDING_ALREADY_SETTLED } from "./generated/perpMarket";
+import {
+  findMarketPda,
+  getSettleFundingInstructionAsync,
+  getSettleTraderInstructionAsync,
+  getTraderAccountDecoder,
+  PERP_MARKET_ERROR__FUNDING_ALREADY_SETTLED,
+  PERP_MARKET_PROGRAM_ADDRESS,
+  Side,
+  TRADER_ACCOUNT_DISCRIMINATOR,
+} from "./generated/perpMarket";
 import { dayNumber, dayString, SECTOR_SLOTS } from "./snapshot";
 
 // The operator's commands for each data day (spec: daily-operations): publish the print, then settle funding and
@@ -104,11 +113,45 @@ export async function publishPrint(rpc: R, publisher: KeyPairSigner, file: Index
   return { ...out, sent: [{ what, signature: await send(rpc, publisher, [ix]) }], print };
 }
 
+/** How many `settle_trader` instructions go into one transaction. */
+const SETTLE_BATCH = 6;
+
 /**
- * Settles funding in every market, then posts both makers' quotes around the index of the latest print.
- * A failure is recorded and the run goes on with the next transaction. `sender` is replaceable for tests.
+ * Trader accounts of a market that a settlement changes: those with a position or a pending balance, the largest
+ * unrealized loss at `index` first, so the settlement pool is filled before the gains are paid from it.
  */
-export async function keep(rpc: R, makers: readonly KeyPairSigner[], { dryRun = false, sender = send as Send } = {}): Promise<Report> {
+export async function tradersToSettle(rpc: R, market: Address, index: bigint): Promise<Address[]> {
+  const base58 = getBase58Decoder();
+  const accounts = await call(() =>
+    rpc
+      .getProgramAccounts(PERP_MARKET_PROGRAM_ADDRESS, {
+        encoding: "base64",
+        filters: [
+          { memcmp: { offset: 0n, bytes: base58.decode(TRADER_ACCOUNT_DISCRIMINATOR) as Base58EncodedBytes, encoding: "base58" } },
+          { memcmp: { offset: 40n, bytes: market as string as Base58EncodedBytes, encoding: "base58" } }, // after the discriminator and the owner
+        ],
+      })
+      .send()
+  );
+  const decoder = getTraderAccountDecoder();
+  return accounts
+    .map(a => ({ address: a.pubkey, t: decoder.decode(getBase64Encoder().encode(a.account.data[0])) }))
+    .filter(({ t }) => t.size > 0n || t.pendingUsdc > 0n)
+    .map(({ address, t }) => ({ address, pnl: t.side === Side.Flat ? 0n : t.size * (t.side === Side.Long ? index - t.entryPrice : t.entryPrice - index) }))
+    .sort((a, b) => (a.pnl < b.pnl ? -1 : a.pnl > b.pnl ? 1 : 0))
+    .map(a => a.address);
+}
+
+/**
+ * Settles funding in every market, settles the trader accounts so that a gain does not wait for a solvent loser,
+ * then posts both makers' quotes around the index of the latest print.
+ * A failure is recorded and the run goes on with the next transaction. `sender` and `traders` are replaceable for tests.
+ */
+export async function keep(
+  rpc: R,
+  makers: readonly KeyPairSigner[],
+  { dryRun = false, sender = send as Send, traders = tradersToSettle } = {}
+): Promise<Report> {
   const out = report();
   const config = await oracleConfig(rpc);
   if (!config) return { ...out, failed: ["the oracle is not initialized on this cluster"] };
@@ -128,6 +171,24 @@ export async function keep(rpc: R, makers: readonly KeyPairSigner[], { dryRun = 
         if (programErrorCode(e) === PERP_MARKET_ERROR__FUNDING_ALREADY_SETTLED) out.skipped.push(`${settle}: already settled`);
         else out.failed.push(`${settle}: ${message(e)}`);
       }
+    }
+    try {
+      const accounts = await traders(rpc, market, BigInt(file.index[cfg.id] ?? 0));
+      for (let at = 0; at < accounts.length; at += SETTLE_BATCH) {
+        const batch = accounts.slice(at, at + SETTLE_BATCH);
+        const what = `settle_trader ${cfg.id} ${batch.length} account${batch.length === 1 ? "" : "s"}`;
+        if (dryRun) out.planned.push(what);
+        else {
+          try {
+            const ixs = await Promise.all(batch.map(trader => getSettleTraderInstructionAsync({ market, trader })));
+            out.sent.push({ what, signature: await sender(rpc, makers[0], ixs) });
+          } catch (e) {
+            out.failed.push(`${what}: ${message(e)}`);
+          }
+        }
+      }
+    } catch (e) {
+      out.failed.push(`settle_trader ${cfg.id}: ${message(e)}`);
     }
     for (const [i, maker] of makers.entries()) {
       const q = quoteOf(file, cfg, i);

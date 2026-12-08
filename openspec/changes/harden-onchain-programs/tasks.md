@@ -16,6 +16,6 @@
 
 ## 3. Client and deployment
 
-- [ ] 3.1 Render the program clients again with `gen:chain`, pass the program and program data accounts to both initializations in `bootstrap.ts`, load both programs as upgradeable on the local validator, and verify `localnet.test.ts` passes
-- [ ] 3.2 Show `collateral_usdc + pending_usdc` as the balance on the trading page and send `settle_trader` for the trader accounts from the keeper, and verify the frontend tests pass
+- [x] 3.1 Render the program clients again with `gen:chain`, pass the program and program data accounts to both initializations in `bootstrap.ts`, load both programs as upgradeable on the local validator, and verify `localnet.test.ts` passes
+- [x] 3.2 Show `collateral_usdc + pending_usdc` as the balance on the trading page and send `settle_trader` for the trader accounts from the keeper, and verify the frontend tests pass
 - [ ] 3.3 Deploy the new build to devnet with fresh markets, seed it, and verify the daily run publishes and keeps against it

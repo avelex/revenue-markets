@@ -26,7 +26,7 @@ describe("canonical program error message mapping", () => {
   test("every error name of the three programs has a message", () => {
     const names = [...ORACLE_ERRORS.values(), ...PERP_ERRORS.values(), ...FAUCET_ERRORS.values()];
     expect(FAUCET_ERRORS.size).toBe(1);
-    expect(ORACLE_ERRORS.size).toBe(6);
+    expect(ORACLE_ERRORS.size).toBe(7);
     expect(PERP_ERRORS.size).toBe(23);
     for (const name of names) {
       expect(ALL_PROGRAM_ERROR_CODES, `no client code for ${name}`).toContain(name);

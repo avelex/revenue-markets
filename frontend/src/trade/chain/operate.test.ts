@@ -5,7 +5,7 @@ import { createKeyPairSignerFromBytes, createSolanaRpc, generateKeyPairSigner, g
 import { describe, expect, test } from "vitest";
 import { keypairBytes, type IndexFile } from "./bootstrap";
 import { getOracleConfigEncoder } from "./generated/oraclePrint";
-import { PERP_MARKET_ERROR__INSUFFICIENT_COLLATERAL } from "./generated/perpMarket";
+import { findMarketPda, PERP_MARKET_ERROR__INSUFFICIENT_COLLATERAL } from "./generated/perpMarket";
 import { guardBreaches, keep, programErrorCode, publishPrint, type Report } from "./operate";
 
 // Unit tests of the operator's commands, and the runner that is the commands (design decision 1):
@@ -88,7 +88,7 @@ describe("keeper", () => {
       if (n === 7) throw new Error('transaction z failed: {"InstructionError":[0,{"Custom":6013}]}'); // third market: already settled
       return `sig${n}`;
     };
-    const r = await keep(oracleRpc(), makers, { sender });
+    const r = await keep(oracleRpc(), makers, { sender, traders: async () => [] });
     expect(attempted).toHaveLength(7 * 3);
     expect(r.failed).toHaveLength(2);
     expect(r.failed[0]).toMatch(/^settle_funding LAUNCH/);
@@ -98,9 +98,13 @@ describe("keeper", () => {
   });
   test("a dry run lists settlements and quotes around the latest print and sends nothing", async () => {
     const makers = await Promise.all([generateKeyPairSigner(), generateKeyPairSigner()]);
-    const r = await keep(oracleRpc(), makers, { dryRun: true, sender: () => Promise.reject(new Error("sent")) });
+    const one = "11111111111111111111111111111111" as never;
+    const traders = async (_: unknown, market: unknown) => (market === (await findMarketPda({ marketId: 1 }))[0] ? Array(7).fill(one) : []);
+    const r = await keep(oracleRpc(), makers, { dryRun: true, sender: () => Promise.reject(new Error("sent")), traders });
     expect(r.sent).toEqual([]);
-    expect(r.planned).toHaveLength(7 * 3);
+    expect(r.planned).toHaveLength(7 * 3 + 2);
+    expect(r.planned).toContain("settle_trader APPS 6 accounts");
+    expect(r.planned).toContain("settle_trader APPS 1 account");
     expect(r.planned).toContain("settle_funding APPS 2026-12-01");
     expect(r.planned).toContain("post_quote APPS maker A bid 298500 ask 301500 size 2");
   });

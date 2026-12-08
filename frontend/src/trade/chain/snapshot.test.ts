@@ -81,6 +81,17 @@ describe("snapshot mapping", () => {
     expect(toTraderSnapshot("abc", 5_000_000n)).toEqual({ address: "abc", usdcBalance: 5 });
   });
 
+  test("the balance is collateral plus the pending balance; only collateral is withdrawable", () => {
+    const flat = traderFixture({ collateralUsdc: 976_980_000n, pendingUsdc: 20_000_000n });
+    expect(toTraderAccountView("APPS", oracleFixture(), marketFixture([1]), flat)).toMatchObject({ collateral: 996.98, equity: 996.98, withdrawable: 976.98 });
+    // a long 0.5 from 31.50 pp with the index at 31.3508 pp is $74.60 down: the pending $20 offsets the loss first
+    const long = traderFixture({ collateralUsdc: 8_000_000_000n, pendingUsdc: 20_000_000n, side: Side.Long, size: 500_000n, entryPrice: 315_000n });
+    const acc = toTraderAccountView("APPS", oracleFixture(), marketFixture([1]), long);
+    expect(acc.collateral).toBe(8020);
+    expect(acc.equity).toBeCloseTo(8020 - 74.6, 6);
+    expect(acc.withdrawable).toBeCloseTo(8000 + (20 - 74.6) - 7875, 6);
+  });
+
   test.each([
     ["long", Side.Long],
     ["short", Side.Short],

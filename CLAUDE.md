@@ -54,7 +54,7 @@ Each data day, after `index.py`, in this order (devnet by default; `REM_RPC`, `R
 ```sh
 python3 indexer/index.py --check <day>
 REM_DAY=<day> pnpm --dir frontend ops:publish   # publish_print with onchain/.keys/publisher.json; skips a day already on-chain
-pnpm --dir frontend ops:keep                    # settle_funding in every market, then the quotes of maker-a.json and maker-b.json
+pnpm --dir frontend ops:keep                    # settle_funding and settle_trader in every market, then the quotes of maker-a.json and maker-b.json
 python3 indexer/index.py --latest <day>         # the page shows that day from its next load
 ```
 

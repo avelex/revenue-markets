@@ -45,6 +45,8 @@ export function marketFixture(sectors: number[], over: Partial<Market> = {}): Ma
     openInterest: 2_000_000n,
     usdcVault: ZERO,
     insuranceBalance: 1_500_000_000n,
+    deficit: 0n,
+    pnlPool: 0n,
     venueState: ZERO,
     markPrice: 316_000n,
     markLive: true,
@@ -54,6 +56,7 @@ export function marketFixture(sectors: number[], over: Partial<Market> = {}): Ma
     lastFundingDay: DAY_2026_11_30,
     cumFunding: 0n,
     bump: 255,
+    reserved: new Array(7).fill(0n),
     ...over,
   };
 }
@@ -64,12 +67,14 @@ export function traderFixture(over: Partial<TraderAccount> = {}): TraderAccount 
     owner: ZERO,
     market: ZERO,
     collateralUsdc: 2_000_000_000n,
+    pendingUsdc: 0n,
     side: Side.Flat,
     size: 0n,
     entryPrice: 0n,
     lastCumFunding: 0n,
     openedAt: 0n,
     bump: 255,
+    reserved: new Array(7).fill(0n),
     ...over,
   };
 }

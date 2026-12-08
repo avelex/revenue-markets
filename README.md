@@ -242,7 +242,7 @@ Read from chain on 2026-12-07. Addresses and signatures in this section and the 
 | What | Address |
 |---|---|
 | `oracle_print` program | [`9AKbeNmqgMnF1PM89yfcEt95hWMJAHdBwgwxLbDzxjRz`](https://explorer.solana.com/address/9AKbeNmqgMnF1PM89yfcEt95hWMJAHdBwgwxLbDzxjRz?cluster=devnet) |
-| `perp_market` program | [`9DumtdBLgjLDLw4gketonwjqYzPLJkkzPz3M2KtAULgh`](https://explorer.solana.com/address/9DumtdBLgjLDLw4gketonwjqYzPLJkkzPz3M2KtAULgh?cluster=devnet) |
+| `perp_market` program | [`HmZ3W5CotNBypskazggsqRsSnArNdkFLWj9B6rEpmKeP`](https://explorer.solana.com/address/HmZ3W5CotNBypskazggsqRsSnArNdkFLWj9B6rEpmKeP?cluster=devnet) |
 | `test_faucet` program | [`9z7s3U7DBnSswMFfmb9KZbSHQDniu5GteFcYJpygJrUP`](https://explorer.solana.com/address/9z7s3U7DBnSswMFfmb9KZbSHQDniu5GteFcYJpygJrUP?cluster=devnet) |
 | `oracle_print` program data | [`D1bsXKkyKnAcr8XB2uKKuUiYPtTEZ9ncnDkqTv64Fdiy`](https://explorer.solana.com/address/D1bsXKkyKnAcr8XB2uKKuUiYPtTEZ9ncnDkqTv64Fdiy?cluster=devnet) |
 | `perp_market` program data | [`HqBmyK1CY2StoFai64tCov4ra3jKBnjzxtPU5wnVUP8p`](https://explorer.solana.com/address/HqBmyK1CY2StoFai64tCov4ra3jKBnjzxtPU5wnVUP8p?cluster=devnet) |
@@ -491,7 +491,7 @@ After `rows.py` and `index.py` have written a later data day, these commands bri
 python3 indexer/index.py --check 2026-12-01                        # index, window revenue and root equal the records; offline
 REM_DAY=2026-12-01 REM_DRY_RUN=1 pnpm --dir frontend ops:publish   # what would be sent; sends nothing
 REM_DAY=2026-12-01 pnpm --dir frontend ops:publish                 # publish_print, signed by the publisher key
-pnpm --dir frontend ops:keep                                       # settle_funding in every market, then both makers' quotes
+pnpm --dir frontend ops:keep                                       # settle_funding and settle_trader in every market, then both makers' quotes
 python3 indexer/index.py --latest 2026-12-01                       # the page shows the new day from its next load
 ```
 

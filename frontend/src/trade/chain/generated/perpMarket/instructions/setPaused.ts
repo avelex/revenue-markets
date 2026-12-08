@@ -36,13 +36,14 @@ import {
 } from "@solana/kit";
 import {
   getAccountMetaFactory,
+  getAddressFromResolvedInstructionAccount,
   type InstructionAccountInput,
   type InstructionAccountInputAddress,
   type InstructionSignerInput,
   type ResolvedInstructionAccount,
   type ResolvedInstructionAccountMeta,
 } from "@solana/kit/program-client-core";
-import { findConfigPda } from "../pdas";
+import { findConfigPda, findVenuePda } from "../pdas";
 import { PERP_MARKET_PROGRAM_ADDRESS } from "../programs";
 
 export const SET_PAUSED_DISCRIMINATOR: ReadonlyUint8Array = new Uint8Array([
@@ -59,6 +60,7 @@ export type SetPausedInstruction<
   TAccountConfig extends string | AccountMeta<string> = string,
   TAccountMarket extends string | AccountMeta<string> = string,
   TAccountOracle extends string | AccountMeta<string> = string,
+  TAccountVenue extends string | AccountMeta<string> = string,
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> &
   InstructionWithData<ReadonlyUint8Array> &
@@ -77,6 +79,9 @@ export type SetPausedInstruction<
       TAccountOracle extends string
         ? ReadonlyAccount<TAccountOracle>
         : TAccountOracle,
+      TAccountVenue extends string
+        ? WritableAccount<TAccountVenue>
+        : TAccountVenue,
       ...TRemainingAccounts,
     ]
   >;
@@ -120,11 +125,13 @@ export type SetPausedAsyncInput<
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput = InstructionAccountInput,
   TAccountOracle extends InstructionAccountInput = InstructionAccountInput,
+  TAccountVenue extends InstructionAccountInput = InstructionAccountInput,
 > = {
   admin: TAccountAdmin;
   config?: TAccountConfig;
   market: TAccountMarket;
   oracle?: TAccountOracle;
+  venue?: TAccountVenue;
   paused: SetPausedInstructionDataArgs["paused"];
 };
 
@@ -133,13 +140,15 @@ export async function getSetPausedInstructionAsync<
   TAccountConfig extends InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput,
   TAccountOracle extends InstructionAccountInput,
+  TAccountVenue extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PERP_MARKET_PROGRAM_ADDRESS,
 >(
   input: SetPausedAsyncInput<
     TAccountAdmin,
     TAccountConfig,
     TAccountMarket,
-    TAccountOracle
+    TAccountOracle,
+    TAccountVenue
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
@@ -162,6 +171,10 @@ export async function getSetPausedInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountOracle,
       InstructionAccountInputAddress<TAccountOracle>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountVenue,
+      InstructionAccountInputAddress<TAccountVenue>
     >
   >
 > {
@@ -182,6 +195,7 @@ export async function getSetPausedInstructionAsync<
     config: { value: input.config ?? null, isSigner: false, isWritable: false },
     market: { value: input.market ?? null, isSigner: false, isWritable: true },
     oracle: { value: input.oracle ?? null, isSigner: false, isWritable: false },
+    venue: { value: input.venue ?? null, isSigner: false, isWritable: true },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -208,6 +222,17 @@ export async function getSetPausedInstructionAsync<
       ],
     });
   }
+  if (!accounts.venue.value) {
+    accounts.venue.value = await findVenuePda(
+      {
+        market: getAddressFromResolvedInstructionAccount(
+          "market",
+          accounts.market.value,
+        ),
+      },
+      { programAddress },
+    );
+  }
 
   return Object.freeze({
     accounts: [
@@ -215,6 +240,7 @@ export async function getSetPausedInstructionAsync<
       getAccountMeta("config", accounts.config),
       getAccountMeta("market", accounts.market),
       getAccountMeta("oracle", accounts.oracle),
+      getAccountMeta("venue", accounts.venue),
     ],
     data: getSetPausedInstructionDataEncoder().encode(
       args as SetPausedInstructionDataArgs,
@@ -237,6 +263,10 @@ export async function getSetPausedInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountOracle,
       InstructionAccountInputAddress<TAccountOracle>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountVenue,
+      InstructionAccountInputAddress<TAccountVenue>
     >
   >);
 }
@@ -246,11 +276,13 @@ export type SetPausedInput<
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput = InstructionAccountInput,
   TAccountOracle extends InstructionAccountInput = InstructionAccountInput,
+  TAccountVenue extends InstructionAccountInput = InstructionAccountInput,
 > = {
   admin: TAccountAdmin;
   config: TAccountConfig;
   market: TAccountMarket;
   oracle: TAccountOracle;
+  venue: TAccountVenue;
   paused: SetPausedInstructionDataArgs["paused"];
 };
 
@@ -259,13 +291,15 @@ export function getSetPausedInstruction<
   TAccountConfig extends InstructionAccountInput,
   TAccountMarket extends InstructionAccountInput,
   TAccountOracle extends InstructionAccountInput,
+  TAccountVenue extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PERP_MARKET_PROGRAM_ADDRESS,
 >(
   input: SetPausedInput<
     TAccountAdmin,
     TAccountConfig,
     TAccountMarket,
-    TAccountOracle
+    TAccountOracle,
+    TAccountVenue
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
@@ -287,6 +321,10 @@ export function getSetPausedInstruction<
   ResolvedInstructionAccountMeta<
     TAccountOracle,
     InstructionAccountInputAddress<TAccountOracle>
+  >,
+  ResolvedInstructionAccountMeta<
+    TAccountVenue,
+    InstructionAccountInputAddress<TAccountVenue>
   >
 > {
   // Program address.
@@ -306,6 +344,7 @@ export function getSetPausedInstruction<
     config: { value: input.config ?? null, isSigner: false, isWritable: false },
     market: { value: input.market ?? null, isSigner: false, isWritable: true },
     oracle: { value: input.oracle ?? null, isSigner: false, isWritable: false },
+    venue: { value: input.venue ?? null, isSigner: false, isWritable: true },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -321,6 +360,7 @@ export function getSetPausedInstruction<
       getAccountMeta("config", accounts.config),
       getAccountMeta("market", accounts.market),
       getAccountMeta("oracle", accounts.oracle),
+      getAccountMeta("venue", accounts.venue),
     ],
     data: getSetPausedInstructionDataEncoder().encode(
       args as SetPausedInstructionDataArgs,
@@ -343,6 +383,10 @@ export function getSetPausedInstruction<
     ResolvedInstructionAccountMeta<
       TAccountOracle,
       InstructionAccountInputAddress<TAccountOracle>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountVenue,
+      InstructionAccountInputAddress<TAccountVenue>
     >
   >);
 }
@@ -357,6 +401,7 @@ export type ParsedSetPausedInstruction<
     config: TAccountMetas[1];
     market: TAccountMetas[2];
     oracle: TAccountMetas[3];
+    venue: TAccountMetas[4];
   };
   data: SetPausedInstructionData;
 };
@@ -369,12 +414,12 @@ export function parseSetPausedInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedSetPausedInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 4) {
+  if (instruction.accounts.length < 5) {
     throw new SolanaError(
       SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
       {
         actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 4,
+        expectedAccountMetas: 5,
       },
     );
   }
@@ -391,6 +436,7 @@ export function parseSetPausedInstruction<
       config: getNextAccount(),
       market: getNextAccount(),
       oracle: getNextAccount(),
+      venue: getNextAccount(),
     },
     data: getSetPausedInstructionDataDecoder().decode(instruction.data),
   };

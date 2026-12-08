@@ -153,11 +153,15 @@ export function toTraderAccountView(
   market: Market,
   trader: TraderAccount | undefined
 ): TraderAccountView {
+  // The balance a trader sees is collateral plus the pending balance: a gain the settlement pool has not paid yet
+  // counts toward equity and cannot be withdrawn (spec: program-interface).
   const collateralUnits = trader?.collateralUsdc ?? 0n;
+  const pendingUnits = trader?.pendingUsdc ?? 0n;
+  const worthUnits = collateralUnits + pendingUnits;
   const side = trader ? uiSide(trader.side) : null;
   const sizeUnits = trader?.size ?? 0n;
   if (!trader || side === null || sizeUnits === 0n) {
-    const collateral = unitsToUsdc(collateralUnits);
+    const collateral = unitsToUsdc(worthUnits);
     return {
       market: id,
       collateral,
@@ -165,7 +169,7 @@ export function toTraderAccountView(
       unrealizedPnlIndex: 0,
       equity: collateral,
       initialMargin: 0,
-      withdrawable: collateral,
+      withdrawable: unitsToUsdc(collateralUnits),
       liquidationIndex: null,
     };
   }
@@ -173,7 +177,7 @@ export function toTraderAccountView(
   const entry = trader.entryPrice;
   const lev = market.params.maxLeverage;
   const upnl = unrealizedPnlUnits(sizeUnits, entry, index, side);
-  const liq = liquidationIndexUnits(collateralUnits, sizeUnits, entry, side, BigInt(market.params.maintMarginBps));
+  const liq = liquidationIndexUnits(worthUnits, sizeUnits, entry, side, BigInt(market.params.maintMarginBps));
   const position: Position = {
     market: id,
     side,
@@ -183,12 +187,12 @@ export function toTraderAccountView(
   };
   return {
     market: id,
-    collateral: unitsToUsdc(collateralUnits),
+    collateral: unitsToUsdc(worthUnits),
     position,
     unrealizedPnlIndex: unitsToUsdc(upnl),
-    equity: unitsToUsdc(collateralUnits + upnl),
+    equity: unitsToUsdc(worthUnits + upnl),
     initialMargin: unitsToUsdc(initialMarginUnits(sizeUnits, entry, lev)),
-    withdrawable: unitsToUsdc(withdrawableUnits(collateralUnits, sizeUnits, entry, index, side, lev)),
+    withdrawable: unitsToUsdc(withdrawableUnits(collateralUnits, sizeUnits, entry, index, side, lev, pendingUnits)),
     liquidationIndex: liq === null ? null : unitsToPp(liq),
   };
 }

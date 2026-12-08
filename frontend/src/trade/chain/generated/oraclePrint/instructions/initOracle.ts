@@ -57,6 +57,9 @@ export type InitOracleInstruction<
   TProgram extends string = typeof ORACLE_PRINT_PROGRAM_ADDRESS,
   TAccountAdmin extends string | AccountMeta<string> = string,
   TAccountConfig extends string | AccountMeta<string> = string,
+  TAccountProgram extends string | AccountMeta<string> =
+    "9AKbeNmqgMnF1PM89yfcEt95hWMJAHdBwgwxLbDzxjRz",
+  TAccountProgramData extends string | AccountMeta<string> = string,
   TAccountSystemProgram extends string | AccountMeta<string> =
     "11111111111111111111111111111111",
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
@@ -71,6 +74,12 @@ export type InitOracleInstruction<
       TAccountConfig extends string
         ? WritableAccount<TAccountConfig>
         : TAccountConfig,
+      TAccountProgram extends string
+        ? ReadonlyAccount<TAccountProgram>
+        : TAccountProgram,
+      TAccountProgramData extends string
+        ? ReadonlyAccount<TAccountProgramData>
+        : TAccountProgramData,
       TAccountSystemProgram extends string
         ? ReadonlyAccount<TAccountSystemProgram>
         : TAccountSystemProgram,
@@ -115,11 +124,15 @@ export function getInitOracleInstructionDataCodec(): FixedSizeCodec<
 export type InitOracleAsyncInput<
   TAccountAdmin extends InstructionSignerInput = InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
+  TAccountProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountProgramData extends InstructionAccountInput = InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput =
     InstructionAccountInput,
 > = {
   admin: TAccountAdmin;
   config?: TAccountConfig;
+  program?: TAccountProgram;
+  programData: TAccountProgramData;
   systemProgram?: TAccountSystemProgram;
   publisher: InitOracleInstructionDataArgs["publisher"];
 };
@@ -127,12 +140,16 @@ export type InitOracleAsyncInput<
 export async function getInitOracleInstructionAsync<
   TAccountAdmin extends InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput,
+  TAccountProgram extends InstructionAccountInput,
+  TAccountProgramData extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof ORACLE_PRINT_PROGRAM_ADDRESS,
 >(
   input: InitOracleAsyncInput<
     TAccountAdmin,
     TAccountConfig,
+    TAccountProgram,
+    TAccountProgramData,
     TAccountSystemProgram
   >,
   config?: {
@@ -148,6 +165,14 @@ export async function getInitOracleInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountConfig,
       InstructionAccountInputAddress<TAccountConfig>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountProgram,
+      InstructionAccountInputAddress<TAccountProgram>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountProgramData,
+      InstructionAccountInputAddress<TAccountProgramData>
     >,
     ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
@@ -170,6 +195,16 @@ export async function getInitOracleInstructionAsync<
   const originalAccounts = {
     admin: { value: input.admin ?? null, isSigner: true, isWritable: true },
     config: { value: input.config ?? null, isSigner: false, isWritable: true },
+    program: {
+      value: input.program ?? null,
+      isSigner: false,
+      isWritable: false,
+    },
+    programData: {
+      value: input.programData ?? null,
+      isSigner: false,
+      isWritable: false,
+    },
     systemProgram: {
       value: input.systemProgram ?? null,
       isSigner: false,
@@ -188,6 +223,10 @@ export async function getInitOracleInstructionAsync<
   if (!accounts.config.value) {
     accounts.config.value = await findConfigPda({ programAddress });
   }
+  if (!accounts.program.value) {
+    accounts.program.value =
+      "9AKbeNmqgMnF1PM89yfcEt95hWMJAHdBwgwxLbDzxjRz" as Address<"9AKbeNmqgMnF1PM89yfcEt95hWMJAHdBwgwxLbDzxjRz">;
+  }
   if (!accounts.systemProgram.value) {
     accounts.systemProgram.value =
       "11111111111111111111111111111111" as Address<"11111111111111111111111111111111">;
@@ -197,6 +236,8 @@ export async function getInitOracleInstructionAsync<
     accounts: [
       getAccountMeta("admin", accounts.admin),
       getAccountMeta("config", accounts.config),
+      getAccountMeta("program", accounts.program),
+      getAccountMeta("programData", accounts.programData),
       getAccountMeta("systemProgram", accounts.systemProgram),
     ],
     data: getInitOracleInstructionDataEncoder().encode(
@@ -214,6 +255,14 @@ export async function getInitOracleInstructionAsync<
       InstructionAccountInputAddress<TAccountConfig>
     >,
     ResolvedInstructionAccountMeta<
+      TAccountProgram,
+      InstructionAccountInputAddress<TAccountProgram>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountProgramData,
+      InstructionAccountInputAddress<TAccountProgramData>
+    >,
+    ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
       InstructionAccountInputAddress<TAccountSystemProgram>
     >
@@ -223,11 +272,15 @@ export async function getInitOracleInstructionAsync<
 export type InitOracleInput<
   TAccountAdmin extends InstructionSignerInput = InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
+  TAccountProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountProgramData extends InstructionAccountInput = InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput =
     InstructionAccountInput,
 > = {
   admin: TAccountAdmin;
   config: TAccountConfig;
+  program?: TAccountProgram;
+  programData: TAccountProgramData;
   systemProgram?: TAccountSystemProgram;
   publisher: InitOracleInstructionDataArgs["publisher"];
 };
@@ -235,10 +288,18 @@ export type InitOracleInput<
 export function getInitOracleInstruction<
   TAccountAdmin extends InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput,
+  TAccountProgram extends InstructionAccountInput,
+  TAccountProgramData extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof ORACLE_PRINT_PROGRAM_ADDRESS,
 >(
-  input: InitOracleInput<TAccountAdmin, TAccountConfig, TAccountSystemProgram>,
+  input: InitOracleInput<
+    TAccountAdmin,
+    TAccountConfig,
+    TAccountProgram,
+    TAccountProgramData,
+    TAccountSystemProgram
+  >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
   },
@@ -251,6 +312,14 @@ export function getInitOracleInstruction<
   ResolvedInstructionAccountMeta<
     TAccountConfig,
     InstructionAccountInputAddress<TAccountConfig>
+  >,
+  ResolvedInstructionAccountMeta<
+    TAccountProgram,
+    InstructionAccountInputAddress<TAccountProgram>
+  >,
+  ResolvedInstructionAccountMeta<
+    TAccountProgramData,
+    InstructionAccountInputAddress<TAccountProgramData>
   >,
   ResolvedInstructionAccountMeta<
     TAccountSystemProgram,
@@ -272,6 +341,16 @@ export function getInitOracleInstruction<
   const originalAccounts = {
     admin: { value: input.admin ?? null, isSigner: true, isWritable: true },
     config: { value: input.config ?? null, isSigner: false, isWritable: true },
+    program: {
+      value: input.program ?? null,
+      isSigner: false,
+      isWritable: false,
+    },
+    programData: {
+      value: input.programData ?? null,
+      isSigner: false,
+      isWritable: false,
+    },
     systemProgram: {
       value: input.systemProgram ?? null,
       isSigner: false,
@@ -287,6 +366,10 @@ export function getInitOracleInstruction<
   const args = { ...input };
 
   // Resolve default values.
+  if (!accounts.program.value) {
+    accounts.program.value =
+      "9AKbeNmqgMnF1PM89yfcEt95hWMJAHdBwgwxLbDzxjRz" as Address<"9AKbeNmqgMnF1PM89yfcEt95hWMJAHdBwgwxLbDzxjRz">;
+  }
   if (!accounts.systemProgram.value) {
     accounts.systemProgram.value =
       "11111111111111111111111111111111" as Address<"11111111111111111111111111111111">;
@@ -296,6 +379,8 @@ export function getInitOracleInstruction<
     accounts: [
       getAccountMeta("admin", accounts.admin),
       getAccountMeta("config", accounts.config),
+      getAccountMeta("program", accounts.program),
+      getAccountMeta("programData", accounts.programData),
       getAccountMeta("systemProgram", accounts.systemProgram),
     ],
     data: getInitOracleInstructionDataEncoder().encode(
@@ -313,6 +398,14 @@ export function getInitOracleInstruction<
       InstructionAccountInputAddress<TAccountConfig>
     >,
     ResolvedInstructionAccountMeta<
+      TAccountProgram,
+      InstructionAccountInputAddress<TAccountProgram>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountProgramData,
+      InstructionAccountInputAddress<TAccountProgramData>
+    >,
+    ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
       InstructionAccountInputAddress<TAccountSystemProgram>
     >
@@ -327,7 +420,9 @@ export type ParsedInitOracleInstruction<
   accounts: {
     admin: TAccountMetas[0];
     config: TAccountMetas[1];
-    systemProgram: TAccountMetas[2];
+    program: TAccountMetas[2];
+    programData: TAccountMetas[3];
+    systemProgram: TAccountMetas[4];
   };
   data: InitOracleInstructionData;
 };
@@ -340,12 +435,12 @@ export function parseInitOracleInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedInitOracleInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 3) {
+  if (instruction.accounts.length < 5) {
     throw new SolanaError(
       SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
       {
         actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 3,
+        expectedAccountMetas: 5,
       },
     );
   }
@@ -360,6 +455,8 @@ export function parseInitOracleInstruction<
     accounts: {
       admin: getNextAccount(),
       config: getNextAccount(),
+      program: getNextAccount(),
+      programData: getNextAccount(),
       systemProgram: getNextAccount(),
     },
     data: getInitOracleInstructionDataDecoder().decode(instruction.data),

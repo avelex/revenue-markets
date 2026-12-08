@@ -57,6 +57,9 @@ export type InitProtocolInstruction<
   TAccountAdmin extends string | AccountMeta<string> = string,
   TAccountConfig extends string | AccountMeta<string> = string,
   TAccountUsdcMint extends string | AccountMeta<string> = string,
+  TAccountProgram extends string | AccountMeta<string> =
+    "HmZ3W5CotNBypskazggsqRsSnArNdkFLWj9B6rEpmKeP",
+  TAccountProgramData extends string | AccountMeta<string> = string,
   TAccountSystemProgram extends string | AccountMeta<string> =
     "11111111111111111111111111111111",
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
@@ -74,6 +77,12 @@ export type InitProtocolInstruction<
       TAccountUsdcMint extends string
         ? ReadonlyAccount<TAccountUsdcMint>
         : TAccountUsdcMint,
+      TAccountProgram extends string
+        ? ReadonlyAccount<TAccountProgram>
+        : TAccountProgram,
+      TAccountProgramData extends string
+        ? ReadonlyAccount<TAccountProgramData>
+        : TAccountProgramData,
       TAccountSystemProgram extends string
         ? ReadonlyAccount<TAccountSystemProgram>
         : TAccountSystemProgram,
@@ -112,12 +121,16 @@ export type InitProtocolAsyncInput<
   TAccountAdmin extends InstructionSignerInput = InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
   TAccountUsdcMint extends InstructionAccountInput = InstructionAccountInput,
+  TAccountProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountProgramData extends InstructionAccountInput = InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput =
     InstructionAccountInput,
 > = {
   admin: TAccountAdmin;
   config?: TAccountConfig;
   usdcMint: TAccountUsdcMint;
+  program?: TAccountProgram;
+  programData: TAccountProgramData;
   systemProgram?: TAccountSystemProgram;
 };
 
@@ -125,6 +138,8 @@ export async function getInitProtocolInstructionAsync<
   TAccountAdmin extends InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput,
   TAccountUsdcMint extends InstructionAccountInput,
+  TAccountProgram extends InstructionAccountInput,
+  TAccountProgramData extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PERP_MARKET_PROGRAM_ADDRESS,
 >(
@@ -132,6 +147,8 @@ export async function getInitProtocolInstructionAsync<
     TAccountAdmin,
     TAccountConfig,
     TAccountUsdcMint,
+    TAccountProgram,
+    TAccountProgramData,
     TAccountSystemProgram
   >,
   config?: {
@@ -151,6 +168,14 @@ export async function getInitProtocolInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountUsdcMint,
       InstructionAccountInputAddress<TAccountUsdcMint>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountProgram,
+      InstructionAccountInputAddress<TAccountProgram>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountProgramData,
+      InstructionAccountInputAddress<TAccountProgramData>
     >,
     ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
@@ -178,6 +203,16 @@ export async function getInitProtocolInstructionAsync<
       isSigner: false,
       isWritable: false,
     },
+    program: {
+      value: input.program ?? null,
+      isSigner: false,
+      isWritable: false,
+    },
+    programData: {
+      value: input.programData ?? null,
+      isSigner: false,
+      isWritable: false,
+    },
     systemProgram: {
       value: input.systemProgram ?? null,
       isSigner: false,
@@ -193,6 +228,10 @@ export async function getInitProtocolInstructionAsync<
   if (!accounts.config.value) {
     accounts.config.value = await findConfigPda({ programAddress });
   }
+  if (!accounts.program.value) {
+    accounts.program.value =
+      "HmZ3W5CotNBypskazggsqRsSnArNdkFLWj9B6rEpmKeP" as Address<"HmZ3W5CotNBypskazggsqRsSnArNdkFLWj9B6rEpmKeP">;
+  }
   if (!accounts.systemProgram.value) {
     accounts.systemProgram.value =
       "11111111111111111111111111111111" as Address<"11111111111111111111111111111111">;
@@ -203,6 +242,8 @@ export async function getInitProtocolInstructionAsync<
       getAccountMeta("admin", accounts.admin),
       getAccountMeta("config", accounts.config),
       getAccountMeta("usdcMint", accounts.usdcMint),
+      getAccountMeta("program", accounts.program),
+      getAccountMeta("programData", accounts.programData),
       getAccountMeta("systemProgram", accounts.systemProgram),
     ],
     data: getInitProtocolInstructionDataEncoder().encode({}),
@@ -222,6 +263,14 @@ export async function getInitProtocolInstructionAsync<
       InstructionAccountInputAddress<TAccountUsdcMint>
     >,
     ResolvedInstructionAccountMeta<
+      TAccountProgram,
+      InstructionAccountInputAddress<TAccountProgram>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountProgramData,
+      InstructionAccountInputAddress<TAccountProgramData>
+    >,
+    ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
       InstructionAccountInputAddress<TAccountSystemProgram>
     >
@@ -232,12 +281,16 @@ export type InitProtocolInput<
   TAccountAdmin extends InstructionSignerInput = InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput = InstructionAccountInput,
   TAccountUsdcMint extends InstructionAccountInput = InstructionAccountInput,
+  TAccountProgram extends InstructionAccountInput = InstructionAccountInput,
+  TAccountProgramData extends InstructionAccountInput = InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput =
     InstructionAccountInput,
 > = {
   admin: TAccountAdmin;
   config: TAccountConfig;
   usdcMint: TAccountUsdcMint;
+  program?: TAccountProgram;
+  programData: TAccountProgramData;
   systemProgram?: TAccountSystemProgram;
 };
 
@@ -245,6 +298,8 @@ export function getInitProtocolInstruction<
   TAccountAdmin extends InstructionSignerInput,
   TAccountConfig extends InstructionAccountInput,
   TAccountUsdcMint extends InstructionAccountInput,
+  TAccountProgram extends InstructionAccountInput,
+  TAccountProgramData extends InstructionAccountInput,
   TAccountSystemProgram extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PERP_MARKET_PROGRAM_ADDRESS,
 >(
@@ -252,6 +307,8 @@ export function getInitProtocolInstruction<
     TAccountAdmin,
     TAccountConfig,
     TAccountUsdcMint,
+    TAccountProgram,
+    TAccountProgramData,
     TAccountSystemProgram
   >,
   config?: {
@@ -270,6 +327,14 @@ export function getInitProtocolInstruction<
   ResolvedInstructionAccountMeta<
     TAccountUsdcMint,
     InstructionAccountInputAddress<TAccountUsdcMint>
+  >,
+  ResolvedInstructionAccountMeta<
+    TAccountProgram,
+    InstructionAccountInputAddress<TAccountProgram>
+  >,
+  ResolvedInstructionAccountMeta<
+    TAccountProgramData,
+    InstructionAccountInputAddress<TAccountProgramData>
   >,
   ResolvedInstructionAccountMeta<
     TAccountSystemProgram,
@@ -296,6 +361,16 @@ export function getInitProtocolInstruction<
       isSigner: false,
       isWritable: false,
     },
+    program: {
+      value: input.program ?? null,
+      isSigner: false,
+      isWritable: false,
+    },
+    programData: {
+      value: input.programData ?? null,
+      isSigner: false,
+      isWritable: false,
+    },
     systemProgram: {
       value: input.systemProgram ?? null,
       isSigner: false,
@@ -308,6 +383,10 @@ export function getInitProtocolInstruction<
   >;
 
   // Resolve default values.
+  if (!accounts.program.value) {
+    accounts.program.value =
+      "HmZ3W5CotNBypskazggsqRsSnArNdkFLWj9B6rEpmKeP" as Address<"HmZ3W5CotNBypskazggsqRsSnArNdkFLWj9B6rEpmKeP">;
+  }
   if (!accounts.systemProgram.value) {
     accounts.systemProgram.value =
       "11111111111111111111111111111111" as Address<"11111111111111111111111111111111">;
@@ -318,6 +397,8 @@ export function getInitProtocolInstruction<
       getAccountMeta("admin", accounts.admin),
       getAccountMeta("config", accounts.config),
       getAccountMeta("usdcMint", accounts.usdcMint),
+      getAccountMeta("program", accounts.program),
+      getAccountMeta("programData", accounts.programData),
       getAccountMeta("systemProgram", accounts.systemProgram),
     ],
     data: getInitProtocolInstructionDataEncoder().encode({}),
@@ -337,6 +418,14 @@ export function getInitProtocolInstruction<
       InstructionAccountInputAddress<TAccountUsdcMint>
     >,
     ResolvedInstructionAccountMeta<
+      TAccountProgram,
+      InstructionAccountInputAddress<TAccountProgram>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountProgramData,
+      InstructionAccountInputAddress<TAccountProgramData>
+    >,
+    ResolvedInstructionAccountMeta<
       TAccountSystemProgram,
       InstructionAccountInputAddress<TAccountSystemProgram>
     >
@@ -352,7 +441,9 @@ export type ParsedInitProtocolInstruction<
     admin: TAccountMetas[0];
     config: TAccountMetas[1];
     usdcMint: TAccountMetas[2];
-    systemProgram: TAccountMetas[3];
+    program: TAccountMetas[3];
+    programData: TAccountMetas[4];
+    systemProgram: TAccountMetas[5];
   };
   data: InitProtocolInstructionData;
 };
@@ -365,12 +456,12 @@ export function parseInitProtocolInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedInitProtocolInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 4) {
+  if (instruction.accounts.length < 6) {
     throw new SolanaError(
       SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
       {
         actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 4,
+        expectedAccountMetas: 6,
       },
     );
   }
@@ -386,6 +477,8 @@ export function parseInitProtocolInstruction<
       admin: getNextAccount(),
       config: getNextAccount(),
       usdcMint: getNextAccount(),
+      program: getNextAccount(),
+      programData: getNextAccount(),
       systemProgram: getNextAccount(),
     },
     data: getInitProtocolInstructionDataDecoder().decode(instruction.data),

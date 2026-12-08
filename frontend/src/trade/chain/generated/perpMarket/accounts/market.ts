@@ -17,6 +17,8 @@ import {
   fixEncoderSize,
   getAddressDecoder,
   getAddressEncoder,
+  getArrayDecoder,
+  getArrayEncoder,
   getBooleanDecoder,
   getBooleanEncoder,
   getBytesDecoder,
@@ -80,6 +82,8 @@ export type Market = {
   openInterest: bigint;
   usdcVault: Address;
   insuranceBalance: bigint;
+  deficit: bigint;
+  pnlPool: bigint;
   venueState: Address;
   markPrice: bigint;
   markLive: boolean;
@@ -89,6 +93,7 @@ export type Market = {
   lastFundingDay: number;
   cumFunding: bigint;
   bump: number;
+  reserved: Array<bigint>;
 };
 
 export type MarketArgs = {
@@ -101,6 +106,8 @@ export type MarketArgs = {
   openInterest: number | bigint;
   usdcVault: Address | HasAddress;
   insuranceBalance: number | bigint;
+  deficit: number | bigint;
+  pnlPool: number | bigint;
   venueState: Address | HasAddress;
   markPrice: number | bigint;
   markLive: boolean;
@@ -110,6 +117,7 @@ export type MarketArgs = {
   lastFundingDay: number;
   cumFunding: number | bigint;
   bump: number;
+  reserved: Array<number | bigint>;
 };
 
 /** Gets the encoder for {@link MarketArgs} account data. */
@@ -126,6 +134,8 @@ export function getMarketEncoder(): FixedSizeEncoder<MarketArgs> {
       ["openInterest", getU64Encoder()],
       ["usdcVault", getAddressEncoder()],
       ["insuranceBalance", getU64Encoder()],
+      ["deficit", getU64Encoder()],
+      ["pnlPool", getU64Encoder()],
       ["venueState", getAddressEncoder()],
       ["markPrice", getU64Encoder()],
       ["markLive", getBooleanEncoder()],
@@ -135,6 +145,7 @@ export function getMarketEncoder(): FixedSizeEncoder<MarketArgs> {
       ["lastFundingDay", getU32Encoder()],
       ["cumFunding", getI128Encoder()],
       ["bump", getU8Encoder()],
+      ["reserved", getArrayEncoder(getU64Encoder(), { size: 7 })],
     ]),
     (value) => ({ ...value, discriminator: MARKET_DISCRIMINATOR }),
   );
@@ -153,6 +164,8 @@ export function getMarketDecoder(): FixedSizeDecoder<Market> {
     ["openInterest", getU64Decoder()],
     ["usdcVault", getAddressDecoder()],
     ["insuranceBalance", getU64Decoder()],
+    ["deficit", getU64Decoder()],
+    ["pnlPool", getU64Decoder()],
     ["venueState", getAddressDecoder()],
     ["markPrice", getU64Decoder()],
     ["markLive", getBooleanDecoder()],
@@ -162,6 +175,7 @@ export function getMarketDecoder(): FixedSizeDecoder<Market> {
     ["lastFundingDay", getU32Decoder()],
     ["cumFunding", getI128Decoder()],
     ["bump", getU8Decoder()],
+    ["reserved", getArrayDecoder(getU64Decoder(), { size: 7 })],
   ]);
 }
 
@@ -240,5 +254,5 @@ export async function fetchAllMaybeMarket(
 }
 
 export function getMarketSize(): number {
-  return 197;
+  return 269;
 }

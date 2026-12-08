@@ -78,6 +78,8 @@ export function formatProgramError(code: ProgramErrorCode, ctx: ErrorContext = {
       return "Daily index change exceeds the 30% single-day guard for a protected sector.";
     case "InvalidSectorIndex":
       return "Referenced sector slot is outside the supported 32-sector range.";
+    case "DataDayNotFinished":
+      return "A daily index can be published only after its data day has ended (UTC).";
     case "InvalidQuote":
       return "Quote sizes or prices are invalid.";
     case "QuoteCrossesBook":

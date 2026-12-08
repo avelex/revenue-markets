@@ -1,7 +1,9 @@
 import {
   appendTransactionMessageInstructions,
   createTransactionMessage,
+  getAddressEncoder,
   getBase64EncodedWireTransaction,
+  getProgramDerivedAddress,
   getSignatureFromTransaction,
   getTransactionDecoder,
   lamports,
@@ -38,6 +40,7 @@ import {
   getInitOracleInstructionAsync,
   getPublishPrintInstructionAsync,
   getSetGuardedInstructionAsync,
+  ORACLE_PRINT_PROGRAM_ADDRESS,
 } from "./generated/oraclePrint";
 import {
   findConfigPda as findProtocolConfigPda,
@@ -48,6 +51,7 @@ import {
   getDepositCollateralInstructionAsync,
   getInitProtocolInstructionAsync,
   getPostQuoteInstructionAsync,
+  PERP_MARKET_PROGRAM_ADDRESS,
 } from "./generated/perpMarket";
 import { dayNumber, SECTOR_SLOTS } from "./snapshot";
 import { findAuthorityPda as findFaucetAuthorityPda } from "./generated/testFaucet";
@@ -215,6 +219,12 @@ export async function postQuotes(rpc: R, makers: readonly KeyPairSigner[], file:
   }
 }
 
+/** The program data account of an upgradeable program: it names the upgrade authority both initializations require. */
+async function programDataOf(program: Address): Promise<Address> {
+  const loader = "BPFLoaderUpgradeab1e11111111111111111111111" as Address;
+  return (await getProgramDerivedAddress({ programAddress: loader, seeds: [getAddressEncoder().encode(program)] }))[0];
+}
+
 export type BootstrapKeys = {
   admin: KeyPairSigner;
   publisher: KeyPairSigner;
@@ -223,7 +233,8 @@ export type BootstrapKeys = {
 };
 
 /**
- * Runs every setup step on a fresh cluster. Makers and publisher must hold SOL; the admin pays the rest.
+ * Runs every setup step on a fresh cluster. Makers and publisher must hold SOL; the admin pays the rest and
+ * must be the upgrade authority of `oracle-print` and `perp-market`, which only that key can initialize.
  * `maxPrintAgeSecs` is 30 days so that one seeded daily index keeps the markets tradable (decision 10).
  */
 export async function bootstrap(rpc: R, keys: BootstrapKeys, file: IndexFile, maxPrintAgeSecs = 30n * 86_400n) {
@@ -233,7 +244,7 @@ export async function bootstrap(rpc: R, keys: BootstrapKeys, file: IndexFile, ma
   await handMintToFaucet(rpc, admin, mint.address);
 
   if (!(await exists(rpc, (await findOracleConfigPda())[0]))) {
-    await send(rpc, admin, [await getInitOracleInstructionAsync({ admin, publisher: publisher.address })]);
+    await send(rpc, admin, [await getInitOracleInstructionAsync({ admin, publisher: publisher.address, programData: await programDataOf(ORACLE_PRINT_PROGRAM_ADDRESS) })]);
   }
   const slots = MARKET_CONFIGS.map(c => MARKET_IDS[c.id]);
   await send(rpc, admin, await Promise.all(slots.map(sectorIdx => getSetGuardedInstructionAsync({ admin, sectorIdx, guarded: true }))));
@@ -245,7 +256,7 @@ export async function bootstrap(rpc: R, keys: BootstrapKeys, file: IndexFile, ma
   }
 
   if (!(await exists(rpc, (await findProtocolConfigPda())[0]))) {
-    await send(rpc, admin, [await getInitProtocolInstructionAsync({ admin, usdcMint: mint.address })]);
+    await send(rpc, admin, [await getInitProtocolInstructionAsync({ admin, usdcMint: mint.address, programData: await programDataOf(PERP_MARKET_PROGRAM_ADDRESS) })]);
   }
   for (const cfg of MARKET_CONFIGS) {
     const [market] = await findMarketPda({ marketId: MARKET_IDS[cfg.id] });

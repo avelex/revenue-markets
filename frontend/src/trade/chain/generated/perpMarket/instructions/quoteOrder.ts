@@ -64,6 +64,7 @@ export type QuoteOrderInstruction<
   TAccountOracle extends string | AccountMeta<string> = string,
   TAccountVenue extends string | AccountMeta<string> = string,
   TAccountTrader extends string | AccountMeta<string> = string,
+  TAccountMaker extends string | AccountMeta<string> = string,
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> &
   InstructionWithData<ReadonlyUint8Array> &
@@ -81,6 +82,9 @@ export type QuoteOrderInstruction<
       TAccountTrader extends string
         ? ReadonlyAccount<TAccountTrader>
         : TAccountTrader,
+      TAccountMaker extends string
+        ? ReadonlyAccount<TAccountMaker>
+        : TAccountMaker,
       ...TRemainingAccounts,
     ]
   >;
@@ -138,11 +142,13 @@ export type QuoteOrderAsyncInput<
   TAccountOracle extends InstructionAccountInput = InstructionAccountInput,
   TAccountVenue extends InstructionAccountInput = InstructionAccountInput,
   TAccountTrader extends InstructionAccountInput = InstructionAccountInput,
+  TAccountMaker extends InstructionAccountInput = InstructionAccountInput,
 > = {
   market: TAccountMarket;
   oracle?: TAccountOracle;
   venue?: TAccountVenue;
   trader?: TAccountTrader;
+  maker?: TAccountMaker;
   side: QuoteOrderInstructionDataArgs["side"];
   size: QuoteOrderInstructionDataArgs["size"];
   limitPrice: QuoteOrderInstructionDataArgs["limitPrice"];
@@ -154,13 +160,15 @@ export async function getQuoteOrderInstructionAsync<
   TAccountOracle extends InstructionAccountInput,
   TAccountVenue extends InstructionAccountInput,
   TAccountTrader extends InstructionAccountInput,
+  TAccountMaker extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PERP_MARKET_PROGRAM_ADDRESS,
 >(
   input: QuoteOrderAsyncInput<
     TAccountMarket,
     TAccountOracle,
     TAccountVenue,
-    TAccountTrader
+    TAccountTrader,
+    TAccountMaker
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
@@ -183,6 +191,10 @@ export async function getQuoteOrderInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountTrader,
       InstructionAccountInputAddress<TAccountTrader>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountMaker,
+      InstructionAccountInputAddress<TAccountMaker>
     >
   >
 > {
@@ -203,6 +215,7 @@ export async function getQuoteOrderInstructionAsync<
     oracle: { value: input.oracle ?? null, isSigner: false, isWritable: false },
     venue: { value: input.venue ?? null, isSigner: false, isWritable: false },
     trader: { value: input.trader ?? null, isSigner: false, isWritable: false },
+    maker: { value: input.maker ?? null, isSigner: false, isWritable: false },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -244,6 +257,7 @@ export async function getQuoteOrderInstructionAsync<
       getAccountMeta("oracle", accounts.oracle),
       getAccountMeta("venue", accounts.venue),
       getAccountMeta("trader", accounts.trader),
+      getAccountMeta("maker", accounts.maker),
     ],
     data: getQuoteOrderInstructionDataEncoder().encode(
       args as QuoteOrderInstructionDataArgs,
@@ -266,6 +280,10 @@ export async function getQuoteOrderInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountTrader,
       InstructionAccountInputAddress<TAccountTrader>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountMaker,
+      InstructionAccountInputAddress<TAccountMaker>
     >
   >);
 }
@@ -275,11 +293,13 @@ export type QuoteOrderInput<
   TAccountOracle extends InstructionAccountInput = InstructionAccountInput,
   TAccountVenue extends InstructionAccountInput = InstructionAccountInput,
   TAccountTrader extends InstructionAccountInput = InstructionAccountInput,
+  TAccountMaker extends InstructionAccountInput = InstructionAccountInput,
 > = {
   market: TAccountMarket;
   oracle: TAccountOracle;
   venue: TAccountVenue;
   trader?: TAccountTrader;
+  maker?: TAccountMaker;
   side: QuoteOrderInstructionDataArgs["side"];
   size: QuoteOrderInstructionDataArgs["size"];
   limitPrice: QuoteOrderInstructionDataArgs["limitPrice"];
@@ -291,13 +311,15 @@ export function getQuoteOrderInstruction<
   TAccountOracle extends InstructionAccountInput,
   TAccountVenue extends InstructionAccountInput,
   TAccountTrader extends InstructionAccountInput,
+  TAccountMaker extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PERP_MARKET_PROGRAM_ADDRESS,
 >(
   input: QuoteOrderInput<
     TAccountMarket,
     TAccountOracle,
     TAccountVenue,
-    TAccountTrader
+    TAccountTrader,
+    TAccountMaker
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
@@ -319,6 +341,10 @@ export function getQuoteOrderInstruction<
   ResolvedInstructionAccountMeta<
     TAccountTrader,
     InstructionAccountInputAddress<TAccountTrader>
+  >,
+  ResolvedInstructionAccountMeta<
+    TAccountMaker,
+    InstructionAccountInputAddress<TAccountMaker>
   >
 > {
   // Program address.
@@ -338,6 +364,7 @@ export function getQuoteOrderInstruction<
     oracle: { value: input.oracle ?? null, isSigner: false, isWritable: false },
     venue: { value: input.venue ?? null, isSigner: false, isWritable: false },
     trader: { value: input.trader ?? null, isSigner: false, isWritable: false },
+    maker: { value: input.maker ?? null, isSigner: false, isWritable: false },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -353,6 +380,7 @@ export function getQuoteOrderInstruction<
       getAccountMeta("oracle", accounts.oracle),
       getAccountMeta("venue", accounts.venue),
       getAccountMeta("trader", accounts.trader),
+      getAccountMeta("maker", accounts.maker),
     ],
     data: getQuoteOrderInstructionDataEncoder().encode(
       args as QuoteOrderInstructionDataArgs,
@@ -375,6 +403,10 @@ export function getQuoteOrderInstruction<
     ResolvedInstructionAccountMeta<
       TAccountTrader,
       InstructionAccountInputAddress<TAccountTrader>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountMaker,
+      InstructionAccountInputAddress<TAccountMaker>
     >
   >);
 }
@@ -389,6 +421,7 @@ export type ParsedQuoteOrderInstruction<
     oracle: TAccountMetas[1];
     venue: TAccountMetas[2];
     trader?: TAccountMetas[3] | undefined;
+    maker?: TAccountMetas[4] | undefined;
   };
   data: QuoteOrderInstructionData;
 };
@@ -401,12 +434,12 @@ export function parseQuoteOrderInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedQuoteOrderInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 4) {
+  if (instruction.accounts.length < 5) {
     throw new SolanaError(
       SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
       {
         actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 4,
+        expectedAccountMetas: 5,
       },
     );
   }
@@ -429,6 +462,7 @@ export function parseQuoteOrderInstruction<
       oracle: getNextAccount(),
       venue: getNextAccount(),
       trader: getNextOptionalAccount(),
+      maker: getNextOptionalAccount(),
     },
     data: getQuoteOrderInstructionDataDecoder().decode(instruction.data),
   };

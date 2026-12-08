@@ -8,15 +8,14 @@ skip-lint = false
 
 [programs.devnet]
 oracle_print = "9AKbeNmqgMnF1PM89yfcEt95hWMJAHdBwgwxLbDzxjRz"
-perp_market = "9DumtdBLgjLDLw4gketonwjqYzPLJkkzPz3M2KtAULgh"
+perp_market = "HmZ3W5CotNBypskazggsqRsSnArNdkFLWj9B6rEpmKeP"
 test_faucet = "9z7s3U7DBnSswMFfmb9KZbSHQDniu5GteFcYJpygJrUP"
 
 [programs.localnet]
 oracle_print = "9AKbeNmqgMnF1PM89yfcEt95hWMJAHdBwgwxLbDzxjRz"
-perp_market = "9DumtdBLgjLDLw4gketonwjqYzPLJkkzPz3M2KtAULgh"
+perp_market = "HmZ3W5CotNBypskazggsqRsSnArNdkFLWj9B6rEpmKeP"
 test_faucet = "9z7s3U7DBnSswMFfmb9KZbSHQDniu5GteFcYJpygJrUP"
 
 [provider]
 cluster = "localnet"
 wallet = "~/.config/solana/id.json"
-

@@ -27,9 +27,12 @@ export const ORACLE_PRINT_ERROR__NON_INCREASING_DAY = 0x1773; // 6003
 export const ORACLE_PRINT_ERROR__DAILY_MOVE_GUARD_EXCEEDED = 0x1774; // 6004
 /** InvalidSectorIndex: Sector index is out of range */
 export const ORACLE_PRINT_ERROR__INVALID_SECTOR_INDEX = 0x1775; // 6005
+/** DataDayNotFinished: Data day has not ended yet */
+export const ORACLE_PRINT_ERROR__DATA_DAY_NOT_FINISHED = 0x1776; // 6006
 
 export type OraclePrintError =
   | typeof ORACLE_PRINT_ERROR__DAILY_MOVE_GUARD_EXCEEDED
+  | typeof ORACLE_PRINT_ERROR__DATA_DAY_NOT_FINISHED
   | typeof ORACLE_PRINT_ERROR__INVALID_INDEX_SUM
   | typeof ORACLE_PRINT_ERROR__INVALID_SECTOR_INDEX
   | typeof ORACLE_PRINT_ERROR__NON_INCREASING_DAY
@@ -40,6 +43,7 @@ let oraclePrintErrorMessages: Record<OraclePrintError, string> | undefined;
 if (import.meta.env.DEV) {
   oraclePrintErrorMessages = {
     [ORACLE_PRINT_ERROR__DAILY_MOVE_GUARD_EXCEEDED]: `A guarded sector moved by more than 30%`,
+    [ORACLE_PRINT_ERROR__DATA_DAY_NOT_FINISHED]: `Data day has not ended yet`,
     [ORACLE_PRINT_ERROR__INVALID_INDEX_SUM]: `Sector indexes must sum to 1,000,000`,
     [ORACLE_PRINT_ERROR__INVALID_SECTOR_INDEX]: `Sector index is out of range`,
     [ORACLE_PRINT_ERROR__NON_INCREASING_DAY]: `Data day must be later than the latest print`,

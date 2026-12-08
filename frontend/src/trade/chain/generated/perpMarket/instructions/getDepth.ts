@@ -58,6 +58,7 @@ export type GetDepthInstruction<
   TAccountOracle extends string | AccountMeta<string> = string,
   TAccountVenue extends string | AccountMeta<string> = string,
   TAccountTrader extends string | AccountMeta<string> = string,
+  TAccountMaker extends string | AccountMeta<string> = string,
   TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> &
   InstructionWithData<ReadonlyUint8Array> &
@@ -75,6 +76,9 @@ export type GetDepthInstruction<
       TAccountTrader extends string
         ? ReadonlyAccount<TAccountTrader>
         : TAccountTrader,
+      TAccountMaker extends string
+        ? ReadonlyAccount<TAccountMaker>
+        : TAccountMaker,
       ...TRemainingAccounts,
     ]
   >;
@@ -118,11 +122,13 @@ export type GetDepthAsyncInput<
   TAccountOracle extends InstructionAccountInput = InstructionAccountInput,
   TAccountVenue extends InstructionAccountInput = InstructionAccountInput,
   TAccountTrader extends InstructionAccountInput = InstructionAccountInput,
+  TAccountMaker extends InstructionAccountInput = InstructionAccountInput,
 > = {
   market: TAccountMarket;
   oracle?: TAccountOracle;
   venue?: TAccountVenue;
   trader?: TAccountTrader;
+  maker?: TAccountMaker;
   sizes: GetDepthInstructionDataArgs["sizes"];
 };
 
@@ -131,13 +137,15 @@ export async function getGetDepthInstructionAsync<
   TAccountOracle extends InstructionAccountInput,
   TAccountVenue extends InstructionAccountInput,
   TAccountTrader extends InstructionAccountInput,
+  TAccountMaker extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PERP_MARKET_PROGRAM_ADDRESS,
 >(
   input: GetDepthAsyncInput<
     TAccountMarket,
     TAccountOracle,
     TAccountVenue,
-    TAccountTrader
+    TAccountTrader,
+    TAccountMaker
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
@@ -160,6 +168,10 @@ export async function getGetDepthInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountTrader,
       InstructionAccountInputAddress<TAccountTrader>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountMaker,
+      InstructionAccountInputAddress<TAccountMaker>
     >
   >
 > {
@@ -180,6 +192,7 @@ export async function getGetDepthInstructionAsync<
     oracle: { value: input.oracle ?? null, isSigner: false, isWritable: false },
     venue: { value: input.venue ?? null, isSigner: false, isWritable: false },
     trader: { value: input.trader ?? null, isSigner: false, isWritable: false },
+    maker: { value: input.maker ?? null, isSigner: false, isWritable: false },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -221,6 +234,7 @@ export async function getGetDepthInstructionAsync<
       getAccountMeta("oracle", accounts.oracle),
       getAccountMeta("venue", accounts.venue),
       getAccountMeta("trader", accounts.trader),
+      getAccountMeta("maker", accounts.maker),
     ],
     data: getGetDepthInstructionDataEncoder().encode(
       args as GetDepthInstructionDataArgs,
@@ -243,6 +257,10 @@ export async function getGetDepthInstructionAsync<
     ResolvedInstructionAccountMeta<
       TAccountTrader,
       InstructionAccountInputAddress<TAccountTrader>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountMaker,
+      InstructionAccountInputAddress<TAccountMaker>
     >
   >);
 }
@@ -252,11 +270,13 @@ export type GetDepthInput<
   TAccountOracle extends InstructionAccountInput = InstructionAccountInput,
   TAccountVenue extends InstructionAccountInput = InstructionAccountInput,
   TAccountTrader extends InstructionAccountInput = InstructionAccountInput,
+  TAccountMaker extends InstructionAccountInput = InstructionAccountInput,
 > = {
   market: TAccountMarket;
   oracle: TAccountOracle;
   venue: TAccountVenue;
   trader?: TAccountTrader;
+  maker?: TAccountMaker;
   sizes: GetDepthInstructionDataArgs["sizes"];
 };
 
@@ -265,13 +285,15 @@ export function getGetDepthInstruction<
   TAccountOracle extends InstructionAccountInput,
   TAccountVenue extends InstructionAccountInput,
   TAccountTrader extends InstructionAccountInput,
+  TAccountMaker extends InstructionAccountInput,
   TProgramAddress extends Address = typeof PERP_MARKET_PROGRAM_ADDRESS,
 >(
   input: GetDepthInput<
     TAccountMarket,
     TAccountOracle,
     TAccountVenue,
-    TAccountTrader
+    TAccountTrader,
+    TAccountMaker
   >,
   config?: {
     programAddress?: TProgramAddress | { readonly address: TProgramAddress };
@@ -293,6 +315,10 @@ export function getGetDepthInstruction<
   ResolvedInstructionAccountMeta<
     TAccountTrader,
     InstructionAccountInputAddress<TAccountTrader>
+  >,
+  ResolvedInstructionAccountMeta<
+    TAccountMaker,
+    InstructionAccountInputAddress<TAccountMaker>
   >
 > {
   // Program address.
@@ -312,6 +338,7 @@ export function getGetDepthInstruction<
     oracle: { value: input.oracle ?? null, isSigner: false, isWritable: false },
     venue: { value: input.venue ?? null, isSigner: false, isWritable: false },
     trader: { value: input.trader ?? null, isSigner: false, isWritable: false },
+    maker: { value: input.maker ?? null, isSigner: false, isWritable: false },
   };
   const accounts = originalAccounts as Record<
     keyof typeof originalAccounts,
@@ -327,6 +354,7 @@ export function getGetDepthInstruction<
       getAccountMeta("oracle", accounts.oracle),
       getAccountMeta("venue", accounts.venue),
       getAccountMeta("trader", accounts.trader),
+      getAccountMeta("maker", accounts.maker),
     ],
     data: getGetDepthInstructionDataEncoder().encode(
       args as GetDepthInstructionDataArgs,
@@ -349,6 +377,10 @@ export function getGetDepthInstruction<
     ResolvedInstructionAccountMeta<
       TAccountTrader,
       InstructionAccountInputAddress<TAccountTrader>
+    >,
+    ResolvedInstructionAccountMeta<
+      TAccountMaker,
+      InstructionAccountInputAddress<TAccountMaker>
     >
   >);
 }
@@ -363,6 +395,7 @@ export type ParsedGetDepthInstruction<
     oracle: TAccountMetas[1];
     venue: TAccountMetas[2];
     trader?: TAccountMetas[3] | undefined;
+    maker?: TAccountMetas[4] | undefined;
   };
   data: GetDepthInstructionData;
 };
@@ -375,12 +408,12 @@ export function parseGetDepthInstruction<
     InstructionWithAccounts<TAccountMetas> &
     InstructionWithData<ReadonlyUint8Array>,
 ): ParsedGetDepthInstruction<TProgram, TAccountMetas> {
-  if (instruction.accounts.length < 4) {
+  if (instruction.accounts.length < 5) {
     throw new SolanaError(
       SOLANA_ERROR__PROGRAM_CLIENTS__INSUFFICIENT_ACCOUNT_METAS,
       {
         actualAccountMetas: instruction.accounts.length,
-        expectedAccountMetas: 4,
+        expectedAccountMetas: 5,
       },
     );
   }
@@ -403,6 +436,7 @@ export function parseGetDepthInstruction<
       oracle: getNextAccount(),
       venue: getNextAccount(),
       trader: getNextOptionalAccount(),
+      maker: getNextOptionalAccount(),
     },
     data: getGetDepthInstructionDataDecoder().decode(instruction.data),
   };

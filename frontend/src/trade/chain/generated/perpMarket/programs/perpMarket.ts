@@ -61,6 +61,7 @@ import {
   getQuoteOrderInstructionAsync,
   getSetPausedInstructionAsync,
   getSettleFundingInstructionAsync,
+  getSettleTraderInstructionAsync,
   getUpdateMarketParamsInstructionAsync,
   getWithdrawCollateralInstructionAsync,
   parseCancelQuoteInstruction,
@@ -75,6 +76,7 @@ import {
   parseQuoteOrderInstruction,
   parseSetPausedInstruction,
   parseSettleFundingInstruction,
+  parseSettleTraderInstruction,
   parseUpdateMarketParamsInstruction,
   parseWithdrawCollateralInstruction,
   type CancelQuoteAsyncInput,
@@ -96,6 +98,7 @@ import {
   type ParsedQuoteOrderInstruction,
   type ParsedSetPausedInstruction,
   type ParsedSettleFundingInstruction,
+  type ParsedSettleTraderInstruction,
   type ParsedUpdateMarketParamsInstruction,
   type ParsedWithdrawCollateralInstruction,
   type PlaceOrderAsyncInput,
@@ -103,6 +106,7 @@ import {
   type QuoteOrderAsyncInput,
   type SetPausedAsyncInput,
   type SettleFundingAsyncInput,
+  type SettleTraderAsyncInput,
   type UpdateMarketParamsAsyncInput,
   type WithdrawCollateralAsyncInput,
 } from "../instructions";
@@ -116,7 +120,7 @@ import {
 } from "../pdas";
 
 export const PERP_MARKET_PROGRAM_ADDRESS =
-  "9DumtdBLgjLDLw4gketonwjqYzPLJkkzPz3M2KtAULgh" as Address<"9DumtdBLgjLDLw4gketonwjqYzPLJkkzPz3M2KtAULgh">;
+  "HmZ3W5CotNBypskazggsqRsSnArNdkFLWj9B6rEpmKeP" as Address<"HmZ3W5CotNBypskazggsqRsSnArNdkFLWj9B6rEpmKeP">;
 
 export enum PerpMarketAccount {
   Market,
@@ -252,6 +256,7 @@ export enum PerpMarketInstruction {
   QuoteOrder,
   SetPaused,
   SettleFunding,
+  SettleTrader,
   UpdateMarketParams,
   WithdrawCollateral,
 }
@@ -396,6 +401,17 @@ export function identifyPerpMarketInstruction(
     containsBytes(
       data,
       fixEncoderSize(getBytesEncoder(), 8).encode(
+        new Uint8Array([182, 197, 106, 182, 165, 198, 107, 46]),
+      ),
+      0,
+    )
+  ) {
+    return PerpMarketInstruction.SettleTrader;
+  }
+  if (
+    containsBytes(
+      data,
+      fixEncoderSize(getBytesEncoder(), 8).encode(
         new Uint8Array([70, 117, 202, 191, 205, 174, 92, 82]),
       ),
       0,
@@ -421,7 +437,7 @@ export function identifyPerpMarketInstruction(
 }
 
 export type ParsedPerpMarketInstruction<
-  TProgram extends string = "9DumtdBLgjLDLw4gketonwjqYzPLJkkzPz3M2KtAULgh",
+  TProgram extends string = "HmZ3W5CotNBypskazggsqRsSnArNdkFLWj9B6rEpmKeP",
 > =
   | ({
       instructionType: PerpMarketInstruction.CancelQuote;
@@ -459,6 +475,9 @@ export type ParsedPerpMarketInstruction<
   | ({
       instructionType: PerpMarketInstruction.SettleFunding;
     } & ParsedSettleFundingInstruction<TProgram>)
+  | ({
+      instructionType: PerpMarketInstruction.SettleTrader;
+    } & ParsedSettleTraderInstruction<TProgram>)
   | ({
       instructionType: PerpMarketInstruction.UpdateMarketParams;
     } & ParsedUpdateMarketParamsInstruction<TProgram>)
@@ -553,6 +572,13 @@ export function parsePerpMarketInstruction<TProgram extends string>(
       return {
         instructionType: PerpMarketInstruction.SettleFunding,
         ...parseSettleFundingInstruction(instruction),
+      };
+    }
+    case PerpMarketInstruction.SettleTrader: {
+      assertIsInstructionWithAccounts(instruction);
+      return {
+        instructionType: PerpMarketInstruction.SettleTrader,
+        ...parseSettleTraderInstruction(instruction),
       };
     }
     case PerpMarketInstruction.UpdateMarketParams: {
@@ -660,6 +686,11 @@ export type PerpMarketPluginInstructions = {
     input: SettleFundingAsyncInput,
     config?: { programAddress?: Address | HasAddress },
   ) => ReturnType<typeof getSettleFundingInstructionAsync> &
+    SelfPlanAndSendFunctions;
+  settleTrader: (
+    input: SettleTraderAsyncInput,
+    config?: { programAddress?: Address | HasAddress },
+  ) => ReturnType<typeof getSettleTraderInstructionAsync> &
     SelfPlanAndSendFunctions;
   updateMarketParams: (
     input: UpdateMarketParamsAsyncInput,
@@ -798,6 +829,14 @@ export function perpMarketProgram(
             addSelfPlanAndSendFunctions(
               client,
               getSettleFundingInstructionAsync(input, {
+                programAddress:
+                  instructionConfig?.programAddress ?? config.programAddress,
+              }),
+            ),
+          settleTrader: (input, instructionConfig) =>
+            addSelfPlanAndSendFunctions(
+              client,
+              getSettleTraderInstructionAsync(input, {
                 programAddress:
                   instructionConfig?.programAddress ?? config.programAddress,
               }),

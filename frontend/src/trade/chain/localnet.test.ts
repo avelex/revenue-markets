@@ -1,13 +1,14 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
-import { createSolanaRpc, generateKeyPairSigner, type Address } from "@solana/kit";
+import { homedir } from "node:os";
+import { createKeyPairSignerFromBytes, createSolanaRpc, generateKeyPairSigner, type Address } from "@solana/kit";
 import { fetchMint, findAssociatedTokenPda, getMintToInstruction, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { describe, expect, test } from "vitest";
 import { MARKET_IDS } from "../../config";
 import type { Print } from "../../lib/data";
 import type { OrderRequest } from "../contract";
 import { MARKET_CONFIGS } from "../markets";
-import { airdrop, bootstrap, handMintToFaucet, hex, keypairSender, RESERVE_USDC, send, type IndexFile } from "./bootstrap";
+import { airdrop, bootstrap, handMintToFaucet, hex, keypairBytes, keypairSender, RESERVE_USDC, send, type IndexFile } from "./bootstrap";
 import { ChainTradeClient } from "./client";
 import { fetchDailyPrint, fetchOracleConfig, findConfigPda as findOracleConfigPda } from "./generated/oraclePrint";
 import { fetchMarket, fetchTraderAccount, findMarketPda, findTraderPda, findVaultPda, getDepositCollateralInstructionAsync } from "./generated/perpMarket";
@@ -22,6 +23,7 @@ import { dayNumber, markUnits } from "./snapshot";
 
 const RPC = process.env.REM_RPC ?? "http://127.0.0.1:8899";
 const DAY = "2026-11-30";
+const DEPLOYER = process.env.REM_DEPLOYER ?? `${homedir()}/.config/solana/id.json`;
 const file = new URL(`../../../../data/${DAY}/index.json`, import.meta.url);
 
 async function answered(client: ChainTradeClient, params: OrderRequest) {
@@ -37,9 +39,9 @@ describe.skipIf(!process.env.REM_LOCALNET)("local validator scenario", () => {
   test("deposit, quote, open, reduce, close, withdraw, second print, funding", { timeout: 300_000 }, async () => {
     const rpc = createSolanaRpc(RPC);
     const index = JSON.parse(readFileSync(file, "utf8")) as IndexFile & Print;
-    const [admin, publisher, mint, makerA, makerB, trader] = await Promise.all(
-      Array.from({ length: 6 }, () => generateKeyPairSigner())
-    );
+    // The admin is the upgrade authority `anchor localnet` gives the programs: the provider wallet.
+    const admin = await createKeyPairSignerFromBytes(keypairBytes(readFileSync(DEPLOYER, "utf8")));
+    const [publisher, mint, makerA, makerB, trader] = await Promise.all(Array.from({ length: 5 }, () => generateKeyPairSigner()));
     for (const k of [admin, publisher, makerA, makerB, trader]) await airdrop(rpc, k.address, 100);
     await bootstrap(rpc, { admin, publisher, mint, makers: [makerA, makerB] }, index);
 
@@ -132,8 +134,11 @@ describe.skipIf(!process.env.REM_LOCALNET)("local validator scenario", () => {
 
     // ---- a second daily index, a long held across it ----
     const [appsMarket] = await findMarketPda({ marketId: MARKET_IDS.APPS });
-    const collateral = async (owner: Address) =>
-      (await fetchTraderAccount(rpc, (await findTraderPda({ market: appsMarket, owner }))[0])).data.collateralUsdc;
+    // a trader's balance: collateral plus the gain the settlement pool has not paid yet
+    const collateral = async (owner: Address) => {
+      const t = (await fetchTraderAccount(rpc, (await findTraderPda({ market: appsMarket, owner }))[0])).data;
+      return t.collateralUsdc + t.pendingUsdc;
+    };
     const oracle = async () => (await fetchOracleConfig(rpc, (await findOracleConfigPda())[0])).data;
     expect(await client.depositCollateral("APPS", 2000, "12:05")).toMatchObject({ ok: true });
     expect(await client.placeOrder("APPS", open, "12:06")).toMatchObject({ ok: true });
@@ -175,7 +180,8 @@ describe.skipIf(!process.env.REM_LOCALNET)("local validator scenario", () => {
     // keeper: settlement and quotes in every market, then a repeated run
     const kept = await keep(rpc, [makerA, makerB]);
     expect(kept.failed).toEqual([]);
-    expect(kept.sent).toHaveLength(MARKET_CONFIGS.length * 3);
+    expect(kept.sent).toHaveLength(MARKET_CONFIGS.length * 3 + 1); // and one settle_trader transaction: only APPS has positions, the trader and the tight maker
+    expect(kept.sent.map(s => s.what)).toContain("settle_trader APPS 2 accounts");
     for (const cfg of MARKET_CONFIGS) {
       const m = (await fetchMarket(rpc, (await findMarketPda({ marketId: MARKET_IDS[cfg.id] }))[0])).data;
       expect(m.lastFundingDay).toBe(latest.latestDay);

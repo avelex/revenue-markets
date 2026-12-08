@@ -18,5 +18,6 @@ export * from "./postQuote";
 export * from "./quoteOrder";
 export * from "./setPaused";
 export * from "./settleFunding";
+export * from "./settleTrader";
 export * from "./updateMarketParams";
 export * from "./withdrawCollateral";

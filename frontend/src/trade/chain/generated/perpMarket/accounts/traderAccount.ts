@@ -17,6 +17,8 @@ import {
   fixEncoderSize,
   getAddressDecoder,
   getAddressEncoder,
+  getArrayDecoder,
+  getArrayEncoder,
   getBytesDecoder,
   getBytesEncoder,
   getI128Decoder,
@@ -68,24 +70,28 @@ export type TraderAccount = {
   owner: Address;
   market: Address;
   collateralUsdc: bigint;
+  pendingUsdc: bigint;
   side: Side;
   size: bigint;
   entryPrice: bigint;
   lastCumFunding: bigint;
   openedAt: bigint;
   bump: number;
+  reserved: Array<bigint>;
 };
 
 export type TraderAccountArgs = {
   owner: Address | HasAddress;
   market: Address | HasAddress;
   collateralUsdc: number | bigint;
+  pendingUsdc: number | bigint;
   side: SideArgs;
   size: number | bigint;
   entryPrice: number | bigint;
   lastCumFunding: number | bigint;
   openedAt: number | bigint;
   bump: number;
+  reserved: Array<number | bigint>;
 };
 
 /** Gets the encoder for {@link TraderAccountArgs} account data. */
@@ -96,12 +102,14 @@ export function getTraderAccountEncoder(): FixedSizeEncoder<TraderAccountArgs> {
       ["owner", getAddressEncoder()],
       ["market", getAddressEncoder()],
       ["collateralUsdc", getU64Encoder()],
+      ["pendingUsdc", getU64Encoder()],
       ["side", getSideEncoder()],
       ["size", getU64Encoder()],
       ["entryPrice", getU64Encoder()],
       ["lastCumFunding", getI128Encoder()],
       ["openedAt", getI64Encoder()],
       ["bump", getU8Encoder()],
+      ["reserved", getArrayEncoder(getU64Encoder(), { size: 7 })],
     ]),
     (value) => ({ ...value, discriminator: TRADER_ACCOUNT_DISCRIMINATOR }),
   );
@@ -114,12 +122,14 @@ export function getTraderAccountDecoder(): FixedSizeDecoder<TraderAccount> {
     ["owner", getAddressDecoder()],
     ["market", getAddressDecoder()],
     ["collateralUsdc", getU64Decoder()],
+    ["pendingUsdc", getU64Decoder()],
     ["side", getSideDecoder()],
     ["size", getU64Decoder()],
     ["entryPrice", getU64Decoder()],
     ["lastCumFunding", getI128Decoder()],
     ["openedAt", getI64Decoder()],
     ["bump", getU8Decoder()],
+    ["reserved", getArrayDecoder(getU64Decoder(), { size: 7 })],
   ]);
 }
 
@@ -205,5 +215,5 @@ export async function fetchAllMaybeTraderAccount(
 }
 
 export function getTraderAccountSize(): number {
-  return 122;
+  return 186;
 }
