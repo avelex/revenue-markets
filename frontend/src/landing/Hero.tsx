@@ -1,7 +1,6 @@
 import { Link } from "react-router";
 import { HERO } from "../config";
 import { Fail } from "../components/Fail";
-import { ContourGround } from "../components/ContourGround";
 import { SectorIcon } from "../components/SectorIcon";
 import { sectorsOf, type Loaded, type Print } from "../lib/data";
 import { plural, pp } from "../lib/format";
@@ -54,7 +53,6 @@ function Tape({ print }: { print: Print }) {
 export function Hero({ print }: { print: Loaded<Print> }) {
   return (
     <section id="hero" className="hero" data-enter>
-      <ContourGround />
       <div className="wrap hero-shell">
         <div className="hero-copy hero-text">
           <h1>Solana revenue, unlocked for trading</h1>

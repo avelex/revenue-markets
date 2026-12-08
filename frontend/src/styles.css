@@ -1,5 +1,5 @@
 /*
- * REM landing: warm black ground, gold accent (warm-black-gold), contour hero, asymmetric instruments bento.
+ * REM landing: warm black ground, gold accent (warm-black-gold), asymmetric instruments bento.
  * Type: Onest for text and display, JetBrains Mono for figures and labels. Sharp radius.
  */
 
@@ -13,11 +13,11 @@
   --rule-strong: #4a4238;
   --control-border: #756b5f; /* the edge of a control: 3:1 on ground and surface, where --rule-strong is 2:1 */
 
-  --accent: #c9a45a;
-  --accent-hover: #d8b876;
-  --accent-bright: #e2c58a;
+  --accent: #d6a04a;
+  --accent-hover: #e0b264;
+  --accent-bright: #ebc27e;
   --accent-ink: #0c0a08;
-  --accent-surface: #2a2113;
+  --accent-surface: #2b1f10;
 
   /* sector dial */
   --dial-tile: #25201a;
@@ -621,18 +621,6 @@ html.m-enter #hero[data-enter] .hero-copy > :nth-child(3) { animation-delay: 120
 .dial-name { font-size: 10px; font-weight: 500; letter-spacing: 0.06em; }
 .dial.is-compact .dial-num { font-size: 11px; }
 .dial.is-compact .dial-name { font-size: 8px; letter-spacing: 0.03em; }
-
-/* Hero ground: the contour-lines effect in its own layer, starting under the fixed bar, faded at the top and
-   under the tape */
-.hero-ground { position: absolute; inset: var(--nav-h) 0 0; z-index: 0; pointer-events: none; overflow: hidden; isolation: isolate; }
-.hero-ground::after {
-  content: ""; position: absolute; inset: 0; z-index: 1;
-  background:
-    radial-gradient(55% 40% at 50% 42%, color-mix(in srgb, var(--ground) 70%, transparent), transparent 75%),
-    linear-gradient(180deg, color-mix(in srgb, var(--ground) 55%, transparent) 0%, transparent 28%, transparent 70%, var(--ground) 100%);
-}
-html.m-enter #hero[data-enter] .hero-ground { animation: hero-bg-in 900ms var(--ease-out) both; }
-@keyframes hero-bg-in { from { opacity: 0; } to { opacity: 1; } }
 
 .flow-dash {
   fill: none;
@@ -1366,7 +1354,7 @@ footer.closing > .wrap {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .flow-dash, .hero-copy > *, .hero-ground { animation: none !important; }
+  .flow-dash, .hero-copy > * { animation: none !important; }
   .motion-toggle { display: none; }
   .product-card:hover { transform: none; }
   .product-link:hover > span { transform: none; }
