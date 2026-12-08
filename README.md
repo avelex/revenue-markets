@@ -432,7 +432,7 @@ pnpm --dir frontend dev          # http://127.0.0.1:5173/
 
 The landing page is at `/`, the trading page at `/trade`. The application reads `data/` and `registry/` from the repository root through the symlinks `frontend/public/data` and `frontend/public/registry`.
 
-![The trading page at /trade in Devnet mode, before a wallet is connected: the APPS market with its daily index of 31.35 pp read from the devnet print, the 90-day index chart with the ±10% price band, the depth of the two maker quotes on each side, the insurance fund of $18.8, and the order ticket asking to connect a wallet.](assets/readme-trade.webp)
+![The trading page at /trade in Devnet mode, before a wallet is connected: the APPS market with its daily index of 27.08 pp read from the devnet print, the 90-day index chart with the ±10% price band, the depth of the two maker quotes on each side, the insurance fund of $28.6, and the order ticket asking to connect a wallet.](assets/readme-trade.webp)
 
 `/trade` has two modes, chosen by the `mode` query parameter and otherwise by `TRADE_MODE` in `frontend/src/config.ts`:
 
